@@ -1,4 +1,7 @@
-<img width="1271" height="588" alt="profil Belajar" src="https://github.com/user-attachments/assets/235a3940-e64f-41d5-9cac-e50a762ba160" /># 🐟 CASN 2026 Prep
+![Uploading Dashboard desk 1.png…]()
+
+
+# 🐟 CASN 2026 Prep
 
 Aplikasi web belajar persiapan **CASN 2026 (CPNS & PPPK)** dalam satu file `index.html`, ditemani ikan mas peliharaan bernama **Mochi** yang tumbuh seiring konsistensi belajarmu.
 
@@ -40,8 +43,11 @@ Ada juga mode gelap, 3 ukuran tampilan, dock navigasi melayang di HP, dan notifi
 5. Catat skor Try Out SKD resmi atau bimbel di **SKD Tracker**.
 
 <img width="1265" height="582" alt="tracker" src="https://github.com/user-attachments/assets/09bbd61a-0b91-4383-bf07-9241377d9fd1" />
+
 <img width="1264" height="584" alt="pomodoro" src="https://github.com/user-attachments/assets/1d8b470a-c436-4ceb-b799-5c69c300cc3b" />
+
 <img width="1266" height="581" alt="mini games" src="https://github.com/user-attachments/assets/ee006353-e0d9-499e-b0bb-8776ed5d188e" />
+
 <img width="1271" height="588" alt="profil Belajar" src="https://github.com/user-attachments/assets/1fe2e179-8ea2-42cc-8d21-9266b309af08" />
 
 
