@@ -39,7 +39,6 @@ Ada juga mode gelap, 3 ukuran tampilan, dock navigasi melayang di HP, dan notifi
 4. Unggah PDF soal di menu **PDF Reader**, lalu mulai **Try Out**.
 5. Catat skor Try Out SKD resmi atau bimbel di **SKD Tracker**.
 
-<img width="1268" height="584" alt="Dashboard desk 1" src="https://github.com/user-attachments/assets/9295c632-232d-400d-a84e-d84b4882b15b" />
 <img width="1265" height="582" alt="tracker" src="https://github.com/user-attachments/assets/09bbd61a-0b91-4383-bf07-9241377d9fd1" />
 <img width="1264" height="584" alt="pomodoro" src="https://github.com/user-attachments/assets/1d8b470a-c436-4ceb-b799-5c69c300cc3b" />
 <img width="1266" height="581" alt="mini games" src="https://github.com/user-attachments/assets/ee006353-e0d9-499e-b0bb-8776ed5d188e" />
