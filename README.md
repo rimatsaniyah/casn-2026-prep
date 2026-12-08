@@ -1,4 +1,5 @@
-![Uploading Dashboard desk 1.png…]()
+<img width="1268" height="584" alt="Dashboard desk 1" src="https://github.com/user-attachments/assets/e6f10934-1b6f-4f89-8e3c-f9d78da2846d" />
+
 
 
 # 🐟 CASN 2026 Prep
