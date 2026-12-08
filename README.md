@@ -4,7 +4,7 @@ Aplikasi web belajar persiapan **CASN 2026 (CPNS & PPPK)** dalam satu file `inde
 
 Aplikasi ini gratis dan bisa langsung dipakai tanpa akun dan tanpa server. Semua data tersimpan di browser kamu sendiri.
 
-🔗 **Coba langsung:** `https://<username>.github.io/<nama-repo>/`
+🔗 **Coba langsung:** `https://rimatsaniyah.github.io/casn-2026-prep/`
 <!-- Ganti dengan link GitHub Pages kamu -->
 
 ---
