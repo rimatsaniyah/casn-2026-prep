@@ -26,6 +26,9 @@ Aplikasi ini gratis dan bisa langsung dipakai tanpa akun dan tanpa server. Semua
 
 Ada juga mode gelap, 3 ukuran tampilan, dock navigasi melayang di HP, dan notifikasi saat versi baru tersedia.
 
+<img width="840" height="1600" alt="Dashboard HP" src="https://github.com/user-attachments/assets/ed6f48a6-7e31-48b7-9751-c2a700ab78d4" />
+
+
 ---
 
 ## 🚀 Cara Pakai
@@ -35,6 +38,9 @@ Ada juga mode gelap, 3 ukuran tampilan, dock navigasi melayang di HP, dan notifi
 3. Atur **Target harian** di Profil (menit fokus dan jumlah soal).
 4. Unggah PDF soal di menu **PDF Reader**, lalu mulai **Try Out**.
 5. Catat skor Try Out SKD resmi atau bimbel di **SKD Tracker**.
+
+![Uploading profil Belajar.png…]()
+
 
 > Aplikasi sudah berisi **data contoh** supaya semua fitur bisa langsung dicoba. Klik **Reset data contoh** untuk mengembalikannya kapan saja.
 
