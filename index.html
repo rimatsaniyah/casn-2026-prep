@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="app-version" content="2026.12.18">
+<meta name="app-version" content="2026.12.19">
 <title>CASN 2026 Prep — Belajar Ceria & Konsisten</title>
 <meta name="description" content="Aplikasi persiapan CASN 2026 (CPNS/PPPK): PDF reader + anotasi + ekstraksi soal otomatis, bank soal, analitik, flashcard spaced repetition, Pomodoro, jadwal, mini games, dan ikan peliharaan belajar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -540,8 +540,8 @@ function mergeDefaults(obj) {
   if (typeof out.profile.photo !== 'string' || !/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(out.profile.photo)) out.profile.photo = '';
   if (!/^#[0-9A-Fa-f]{6}$/.test(out.profile.avatarColor || '')) out.profile.avatarColor = '#F59E0B';
   out.goal = { ...d.goal, ...(obj.goal || {}) }; out.goal.focus = Math.max(5, +out.goal.focus || 90); out.goal.questions = Math.max(0, +out.goal.questions || 0);
-  { const k = obj.skd || {}, ks = k.scoring || {}, ds = d.skd.scoring; out.skd = { ...d.skd, ...k, pg: { ...d.skd.pg, ...(k.pg || {}) }, target: { ...d.skd.target, ...(k.target || {}) }, scoring: { twk: { ...ds.twk, ...(ks.twk || {}) }, tiu: { ...ds.tiu, ...(ks.tiu || {}) }, tkp: { ...ds.tkp, ...(ks.tkp || {}) } }, rows: Array.isArray(k.rows) ? k.rows : d.skd.rows }; }
-  { const k = obj.skb || {}; out.skb = { ...d.skb, ...k, scoring: { ...d.skb.scoring, ...(k.scoring || {}) }, rows: Array.isArray(k.rows) ? k.rows : d.skb.rows }; }
+  out.skd = skdMigrate(obj.skd || {}, d.skd);
+  out.skb = skbMigrate(obj.skb || {}, d.skb);
   if (!out.pdfs || typeof out.pdfs !== 'object') out.pdfs = {};
   if (!out.tryout || !Array.isArray(out.tryout.qids)) out.tryout = null;
   return out;
@@ -2022,10 +2022,9 @@ const SKD_KEYS = { TWK: 'twk', TIU: 'tiu', TKP: 'tkp' };
 function toScore(r) {
   const pg = S.skd.pg, tg = S.skd.target;
   const subs = Object.keys(SKD_KEYS).map(t => {
-    const g = r && r.byType && r.byType[t], k = SKD_KEYS[t], lo = subMin(k), hi = subMax(k), R = S.skd.scoring[k];
+    const g = r && r.byType && r.byType[t], k = SKD_KEYS[t], lo = subMin(k), hi = subMax(k);
     if (!g || !g.total) return { t, has: false, lo, hi, pg: pg[k], target: tg[k] };
-    const acc = g.correct / g.total, fb = Math.max(0, (g.total - (g.answered ?? g.total)) / g.total), fw = Math.max(0, 1 - acc - fb);
-    const score = Math.round(k === 'tkp' && R.mode === 'manual' ? R.n + 4 * R.n * acc : R.n * (acc * R.b + fw * R.s + fb * R.k));
+    const acc = g.correct / g.total, score = Math.round(lo + (hi - lo) * acc);
     return { t, has: true, g, lo, hi, acc: Math.round(acc * 100), score, pg: pg[k], target: tg[k], pass: score >= pg[k] };
   });
   const present = subs.filter(x => x.has), total = present.reduce((a, x) => a + x.score, 0);
@@ -2149,53 +2148,51 @@ window.addEventListener('resize', setHdrVar);
 setInterval(() => { if (typeof S !== 'undefined' && S) tryoutTick(); }, 500);
 </script>
 <script>
-/* ---------- SKD Preparation Tracker (configurable scoring) ---------- */
+/* ---------- SKD Preparation Tracker (direct score input) ---------- */
 const SKD_SUBS = [['twk', 'TWK', 'c-butter', 'h-butter'], ['tiu', 'TIU', 'c-sky', 'h-sky'], ['tkp', 'TKP', 'c-lav', 'h-lav']];
-const skdScoringDefault = () => ({ twk: { n: 30, b: 5, s: 0, k: 0 }, tiu: { n: 35, b: 5, s: 0, k: 0 }, tkp: { mode: 'manual', n: 45, b: 5, s: 1, k: 0 } });
+const skdMaxDefault = () => ({ twk: 150, tiu: 175, tkp: 225 });
 function skdDefault() {
   return {
-    date: '2026-09-20',
+    v: 2, date: '2026-09-20',
     pg: { twk: 65, tiu: 80, tkp: 166, total: 311 },
     target: { total: 380, twk: 95, tiu: 120, tkp: 185 },
-    scoring: skdScoringDefault(),
+    max: skdMaxDefault(),
     rows: [
-      ['2026-06-07', 'Bimbel Garuda Prima — TO Nasional #1', 13, 15, 24, 158],
-      ['2026-06-21', 'Kanal TO Pejuang NIP — Paket A', 14, 17, 25, 162],
-      ['2026-07-05', 'Aplikasi Latihan CAT — Simulasi 3', 15, 16, 27, 168],
-      ['2026-07-19', 'Bimbel Garuda Prima — TO Nasional #2', 16, 18, 28, 171],
-      ['2026-08-02', 'TO Akbar Komunitas CPNS 2026', 17, 20, 29, 174],
-      ['2026-08-16', 'Paket Latihan Mandiri — HOTS TIU', 18, 21, 31, 179]
-    ].map(([date, src, twk, tiu, tkpB, tkp], i) => ({ id: 'skd' + i, date, src, twk, twkK: i === 0 ? 1 : 0, tiu, tiuK: i < 2 ? 2 : 0, tkpB, tkpK: 0, tkp }))
+      ['2026-06-07', 'Bimbel Garuda Prima — TO Nasional #1', 65, 75, 158],
+      ['2026-06-21', 'Kanal TO Pejuang NIP — Paket A', 70, 85, 162],
+      ['2026-07-05', 'Aplikasi Latihan CAT — Simulasi 3', 75, 80, 168],
+      ['2026-07-19', 'Bimbel Garuda Prima — TO Nasional #2', 80, 90, 171],
+      ['2026-08-02', 'TO Akbar Komunitas CPNS 2026', 85, 100, 174],
+      ['2026-08-16', 'Paket Latihan Mandiri — HOTS TIU', 90, 105, 179]
+    ].map(([date, src, twk, tiu, tkp], i) => ({ id: 'skd' + i, date, src, twk, tiu, tkp, total: null }))
   };
 }
 const idNum = (v, d = 0) => (+v || 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtN = v => v === null || v === undefined || v === '' || isNaN(v) ? '' : idNum(v, Number.isInteger(+v) ? 0 : 2);
 const idDateLong = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).replace(/ /g, '-') : '-';
 const hasNum = v => v !== '' && v !== null && v !== undefined && !isNaN(+v);
-const ptsMax = R => R.n * Math.max(R.b, R.s, R.k, 0);
-const ptsMin = R => R.n * Math.min(R.b, R.s, R.k);
-const tkpManual = () => S.skd.scoring.tkp.mode === 'manual';
-function subMax(k) { const R = S.skd.scoring[k]; return k === 'tkp' && R.mode === 'manual' ? R.n * 5 : ptsMax(R); }
-function subMin(k) { const R = S.skd.scoring[k]; return k === 'tkp' && R.mode === 'manual' ? R.n : ptsMin(R); }
-const skdMaxTotal = () => subMax('twk') + subMax('tiu') + subMax('tkp');
-function skdRuleText() {
-  const R = S.skd.scoring, p = x => `B${fmtN(x.b)}/S${fmtN(x.s)}/K${fmtN(x.k)}`;
-  return `TWK ${R.twk.n} soal ${p(R.twk)} · TIU ${R.tiu.n} soal ${p(R.tiu)} · TKP ${R.tkp.n} soal ${tkpManual() ? 'manual 1–5' : p(R.tkp)}`;
+const subMax = k => S.skd.max[k];
+const subMin = k => k === 'tkp' ? Math.round(S.skd.max.tkp / 5) : 0;
+const skdMaxTotal = () => S.skd.max.twk + S.skd.max.tiu + S.skd.max.tkp;
+
+/* convert rows saved by older versions (benar/salah/kosong counts) into direct scores */
+function skdMigrate(k, d) {
+  const max = { ...d.max, ...(k.max || {}) };
+  if (k.v === 2 || !Array.isArray(k.rows)) return { ...d, ...k, v: 2, max, pg: { ...d.pg, ...(k.pg || {}) }, target: { ...d.target, ...(k.target || {}) }, rows: Array.isArray(k.rows) ? k.rows : d.rows };
+  const R = k.scoring || {}, def = { twk: { n: 30, b: 5, s: 0, k: 0 }, tiu: { n: 35, b: 5, s: 0, k: 0 }, tkp: { mode: 'manual', n: 45, b: 5, s: 1, k: 0 } };
+  const pts = (sub, bv, kv) => { const P = { ...def[sub], ...(R[sub] || {}) }; if (!hasNum(bv)) return null; const b = +bv, kk = hasNum(kv) ? +kv : 0, s = Math.max(0, P.n - b - kk); return b * P.b + s * P.s + kk * P.k; };
+  const tkpMan = ((R.tkp || {}).mode || 'manual') === 'manual';
+  const rows = k.rows.map(r => ({ id: r.id || uid(), date: r.date, src: r.src || '', twk: pts('twk', r.twk, r.twkK), tiu: pts('tiu', r.tiu, r.tiuK), tkp: tkpMan ? (hasNum(r.tkp) ? +r.tkp : null) : pts('tkp', r.tkpB, r.tkpK), total: null }));
+  const { scoring, ...rest } = k;
+  return { ...d, ...rest, v: 2, max, pg: { ...d.pg, ...(k.pg || {}) }, target: { ...d.target, ...(k.target || {}) }, rows };
 }
 function skdCalc(r) {
-  const R = S.skd.scoring, P = S.skd.pg;
-  const sub = (k, bKey, kKey) => {
-    const Rk = R[k]; if (!hasNum(r[bKey])) return { b: null, s: null, k: null, n: null };
-    const b = +r[bKey], kk = hasNum(r[kKey]) ? +r[kKey] : 0, s = Math.max(0, Rk.n - b - kk);
-    return { b, s, k: kk, n: b * Rk.b + s * Rk.s + kk * Rk.k };
-  };
-  const twk = sub('twk', 'twk', 'twkK'), tiu = sub('tiu', 'tiu', 'tiuK');
-  let tkp;
-  if (tkpManual()) { const b = hasNum(r.tkpB) ? +r.tkpB : null, kk = hasNum(r.tkpK) ? +r.tkpK : 0; tkp = { b, k: b === null ? null : kk, s: b === null ? null : Math.max(0, R.tkp.n - b - kk), n: hasNum(r.tkp) ? +r.tkp : null }; }
-  else tkp = sub('tkp', 'tkpB', 'tkpK');
-  const total = twk.n === null ? null : twk.n + (tiu.n || 0) + (tkp.n || 0);
-  const pass = total !== null && tiu.n !== null && tkp.n !== null && twk.n >= P.twk && tiu.n >= P.tiu && tkp.n >= P.tkp;
-  return { twk, tiu, tkp, twkN: twk.n, tiuN: tiu.n, tkpN: tkp.n, total, pass,
+  const P = S.skd.pg, n = v => hasNum(v) ? +v : null;
+  const twkN = n(r.twk), tiuN = n(r.tiu), tkpN = n(r.tkp);
+  const sum = twkN === null && tiuN === null && tkpN === null ? null : (twkN || 0) + (tiuN || 0) + (tkpN || 0);
+  const manual = hasNum(r.total), total = manual ? +r.total : sum;
+  const pass = twkN !== null && tiuN !== null && tkpN !== null && twkN >= P.twk && tiuN >= P.tiu && tkpN >= P.tkp;
+  return { twkN, tiuN, tkpN, sum, total, manual, pass, ideal: total !== null && total >= P.total,
     status: total === null ? '' : pass ? 'Memenuhi Passing Grade, terus tingkatkan ya :)' : 'Belum memenuhi, ayo tingkatkan lagi :)' };
 }
 const skdSorted = () => [...S.skd.rows].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -2211,28 +2208,16 @@ const kpiStrip = (max, s, unit = 'SKD') => `<div class="flex flex-wrap gap-1.5 m
   <span class="tag t-tiu">Terakhir <b class="ml-1">${s.n ? fmtN(s.last) : '—'}</b></span>
   <span class="tag t-tkp">Terbaik <b class="ml-1">${s.n ? fmtN(s.max) : '—'}</b></span>
   <span class="tag t-twk">Rata-rata <b class="ml-1">${s.n ? idNum(s.avg, 2) : '—'}</b></span></div>`;
+/* shared "Total" field: auto sum, with a switch to type it in */
+const totalField = (id, label, max, live) => `<div class="col-span-2 md:col-span-1"><label class="lbl flex items-center justify-between gap-2" for="${id}"><span>${label}</span>
+    <span class="inline-flex items-center gap-1 text-[.7rem] font-semibold muted cursor-pointer"><input type="checkbox" name="totMan" data-change="totMan" data-for="${id}" class="accent-amber-500"> manual</span></label>
+    <input id="${id}" name="total" type="number" min="0" max="${max}" step="any" class="input font-extrabold" readonly placeholder="otomatis" data-live="${live}" aria-label="${label}"></div>`;
 
-function renderSkdRules() {
-  const R = S.skd.scoring;
-  const num = (sub, k, label, v, min, max) => `<label class="flex flex-col gap-1 min-w-0"><span class="text-[.68rem] font-bold muted">${label}</span><input type="number" class="input !py-1.5 text-center" min="${min}" max="${max}" step="${k === 'n' ? 1 : 0.25}" value="${v}" data-change="skdRule" data-sub="${sub}" data-k="${k}" aria-label="${sub.toUpperCase()} ${label}"></label>`;
-  const box = ([k, lab, cls]) => { const Rk = R[k], man = k === 'tkp' && Rk.mode === 'manual'; return `<div class="rounded-2xl p-3 flex flex-col gap-2" style="border:1px solid var(--line);background:var(--bg2)">
-      <div class="flex items-center justify-between gap-2"><span class="tag ${cls}">${lab}</span><span class="text-xs muted">Maks <b style="color:var(--ink)">${fmtN(subMax(k))}</b></span></div>
-      ${k === 'tkp' ? `<div class="flex gap-1.5">${pills([['manual', 'Input manual'], ['points', 'Hitung per poin']], Rk.mode, 'skdTkpMode')}</div>` : ''}
-      <div class="grid ${man ? 'grid-cols-1' : 'grid-cols-4'} gap-1.5">${num(k, 'n', 'Soal', Rk.n, 1, 300)}${man ? '' : num(k, 'b', 'Benar', Rk.b, -10, 20) + num(k, 's', 'Salah', Rk.s, -10, 20) + num(k, 'k', 'Kosong', Rk.k, -10, 20)}</div>
-      ${man ? `<p class="text-xs muted">Nilai TKP diinput manual (${Rk.n}–${Rk.n * 5}).</p>` : ''}
-    </div>`; };
-  return `<details id="skdRules" class="card p-4 mb-4" ${UI.skdRulesOpen ? 'open' : ''}>
-    <summary class="cursor-pointer flex flex-wrap items-center gap-2 min-h-[44px]"><b>⚙️ Pengaturan Poin / Sistem Skor</b><span class="text-xs muted">${skdRuleText()} · Maks ${fmtN(skdMaxTotal())}</span></summary>
-    <div class="grid md:grid-cols-3 gap-3 mt-3">${SKD_SUBS.map(box).join('')}</div>
-    <div class="flex justify-end mt-3"><button class="btn btn-sm btn-ghost" data-act="skdRuleReset">${ic('reset', 15)} Kembalikan default</button></div>
-  </details>`;
-}
 function renderSkdTracker() {
-  const K = S.skd, P = K.pg, R = K.scoring, rows = skdSorted(), man = tkpManual(), st = skdStats();
+  const K = S.skd, P = K.pg, rows = skdSorted(), st = skdStats();
   const pgBox = (k, label, cls) => `<label class="skd-pg ${cls}"><span class="text-[.7rem] font-extrabold tracking-wide">${label}</span><input type="number" min="0" max="${k === 'total' ? skdMaxTotal() : subMax(k)}" class="skd-pgin" value="${P[k]}" data-change="skdPg" data-k="${k}" aria-label="Passing grade ${label}"></label>`;
-  const fin = (name, label, max, req = false, min = 0) => `<div><label class="lbl">${label}</label><input name="${name}" type="number" min="${min}" max="${max}" class="input" ${req ? 'required' : 'placeholder="0"'}></div>`;
-  const grp = (k, lab, cls) => `<th colspan="4" class="${cls}">${lab} (${R[k].n} soal)</th>`;
-  const sub4 = (cls, manualTkp) => `<th class="${cls}">Benar</th><th class="${cls}">Salah</th><th class="${cls}">Kosong</th><th class="${cls}">Nilai${manualTkp ? '*' : ''}</th>`;
+  const maxIn = (k, lab) => `<label class="inline-flex items-center gap-1.5 text-xs font-semibold muted">${lab}<input type="number" min="1" max="1000" class="input !w-20 !py-1 text-center" value="${K.max[k]}" data-change="skdMax" data-k="${k}" aria-label="Nilai maksimal ${lab}"></label>`;
+  const sIn = (k, lab) => `<div><label class="lbl" for="skdIn-${k}">Nilai ${lab} <span class="muted font-semibold">(0–${subMax(k)})</span></label><input id="skdIn-${k}" name="${k}" type="number" min="0" max="${subMax(k)}" step="any" class="input" required data-input="skdLive" placeholder="PG ${P[k]}"></div>`;
   return `
   <div class="grid lg:grid-cols-5 gap-4 mb-4">
     <div class="card p-4 lg:col-span-2 skd-count">
@@ -2244,34 +2229,33 @@ function renderSkdTracker() {
     <div class="card p-4 lg:col-span-3">
       <div class="text-xs font-extrabold tracking-wide mb-3" style="color:#065F46">🎯 AMBANG BATAS (PASSING GRADE) SKD</div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${pgBox('twk', 'TWK', 'c-butter')}${pgBox('tiu', 'TIU', 'c-sky')}${pgBox('tkp', 'TKP', 'c-lav')}${pgBox('total', 'TOTAL IDEAL', 'c-sage')}</div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3"><span class="text-xs font-extrabold muted">NILAI MAKS</span>${maxIn('twk', 'TWK')}${maxIn('tiu', 'TIU')}${maxIn('tkp', 'TKP')}<span class="tag t-plain">Total ${fmtN(skdMaxTotal())}</span></div>
     </div>
   </div>
   ${kpiStrip(skdMaxTotal(), st.total)}
-  ${renderSkdRules()}
-  <form data-submit="skdAdd" class="card p-4 mb-4">
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><b>➕ Catat Try Out SKD</b><span class="text-xs muted">Salah dihitung otomatis</span></div>
+  <form data-submit="skdAdd" class="card p-4 mb-4" id="skdForm">
+    <div class="mb-3"><b>➕ Catat Try Out SKD</b></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
-      <div><label class="lbl">Tanggal</label><input name="date" type="date" class="input" value="${todayStr()}" required></div>
-      <div class="col-span-1 md:col-span-3"><label class="lbl">Sumber / Lokasi TO</label><input name="src" class="input" placeholder="mis. Bimbel X — TO Nasional #3" maxlength="80" required></div>
-      ${fin('twk', `TWK benar (0–${R.twk.n})`, R.twk.n, true)}${fin('twkK', 'TWK kosong', R.twk.n)}
-      ${fin('tiu', `TIU benar (0–${R.tiu.n})`, R.tiu.n, true)}${fin('tiuK', 'TIU kosong', R.tiu.n)}
-      ${man ? `${fin('tkp', `Nilai TKP* (${R.tkp.n}–${R.tkp.n * 5})`, R.tkp.n * 5, true, R.tkp.n)}${fin('tkpB', 'TKP poin tinggi', R.tkp.n)}` : `${fin('tkpB', `TKP benar (0–${R.tkp.n})`, R.tkp.n, true)}${fin('tkpK', 'TKP kosong', R.tkp.n)}`}
-      <div class="col-span-2 flex justify-end"><button class="btn btn-primary">${ic('plus', 16)} Simpan Try Out</button></div>
+      <div><label class="lbl" for="skdInDate">Tanggal</label><input id="skdInDate" name="date" type="date" class="input" value="${todayStr()}" required></div>
+      <div class="col-span-1 md:col-span-3"><label class="lbl" for="skdInSrc">Sumber / Lokasi TO</label><input id="skdInSrc" name="src" class="input" placeholder="mis. Bimbel X — TO Nasional #3" maxlength="80" required></div>
+      ${sIn('twk', 'TWK')}${sIn('tiu', 'TIU')}${sIn('tkp', 'TKP')}
+      ${totalField('skdTotIn', 'Total SKD', skdMaxTotal(), 'skd')}
+      <div class="col-span-2 md:col-span-4 flex flex-wrap items-center justify-between gap-2"><span id="skdLiveTag" class="text-sm font-semibold muted"></span><button class="btn btn-primary">${ic('plus', 16)} Simpan Try Out</button></div>
     </div>
   </form>
   <div class="card p-0 overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-3"><b>Riwayat Try Out SKD · ${rows.length} sesi</b>
       <div class="flex flex-wrap gap-2"><button class="btn btn-sm" data-act="skdCsv">${ic('download', 15)} CSV</button><button class="btn btn-sm btn-primary" data-act="skdXlsx">${ic('download', 15)} Template Excel</button></div></div>
-    <div class="scroll-x skd-wrap"><table class="skd-table" style="min-width:1240px">
-      <thead><tr><th rowspan="2" class="h-coral">No</th><th rowspan="2" class="h-coral">Tanggal</th><th rowspan="2" class="h-coral text-left">Sumber / Lokasi TO</th>${grp('twk', 'TWK', 'h-butter')}${grp('tiu', 'TIU', 'h-sky')}${grp('tkp', 'TKP', 'h-lav')}<th rowspan="2" class="h-sage">Total Nilai<br><span class="font-semibold opacity-80">maks ${fmtN(skdMaxTotal())}</span></th><th rowspan="2" class="h-sage text-left">Keterangan / Status Otomatis</th><th rowspan="2" class="h-sage"><span class="sr-only">Aksi</span></th></tr>
-      <tr>${sub4('h-butter')}${sub4('h-sky')}${sub4('h-lav', man)}</tr></thead>
-      <tbody>${rows.length ? rows.map((r, i) => { const c = skdCalc(r), d = fmtN, cells = (x, k) => `<td>${d(x.b)}</td><td>${d(x.s)}</td><td>${d(x.k)}</td><td class="nv ${skdLevel(x.n, P[k])}">${d(x.n)}</td>`; return `<tr>
+    <div class="scroll-x skd-wrap"><table class="skd-table" style="min-width:920px">
+      <thead><tr><th class="h-coral">No</th><th class="h-coral">Tanggal</th><th class="h-coral text-left">Sumber / Lokasi TO</th><th class="h-butter">TWK<br><span class="font-semibold opacity-80">PG ${P.twk}</span></th><th class="h-sky">TIU<br><span class="font-semibold opacity-80">PG ${P.tiu}</span></th><th class="h-lav">TKP<br><span class="font-semibold opacity-80">PG ${P.tkp}</span></th><th class="h-sage">Total SKD<br><span class="font-semibold opacity-80">maks ${fmtN(skdMaxTotal())}</span></th><th class="h-sage text-left">Keterangan / Status Otomatis</th><th class="h-sage"><span class="sr-only">Aksi</span></th></tr></thead>
+      <tbody>${rows.length ? rows.map((r, i) => { const c = skdCalc(r), d = fmtN; return `<tr>
         <td>${i + 1}</td><td class="whitespace-nowrap">${idDateLong(r.date)}</td><td class="text-left skd-src">${esc(r.src)}</td>
-        ${cells(c.twk, 'twk')}${cells(c.tiu, 'tiu')}${cells(c.tkp, 'tkp')}
-        <td class="nv ${c.pass ? 'pg-ok' : 'pg-low'}">${d(c.total)}</td><td class="text-left st ${c.pass ? 'pg-ok' : 'pg-low'}">${esc(c.status)}</td>
-        <td><button class="btn btn-sm btn-ghost" data-act="skdDel" data-id="${r.id}" aria-label="Hapus baris ${i + 1}">${ic('trash', 15)}</button></td></tr>`; }).join('') : `<tr><td colspan="19" class="muted p-6">Belum ada data.</td></tr>`}</tbody>
+        <td class="nv ${skdLevel(c.twkN, P.twk)}">${d(c.twkN)}</td><td class="nv ${skdLevel(c.tiuN, P.tiu)}">${d(c.tiuN)}</td><td class="nv ${skdLevel(c.tkpN, P.tkp)}">${d(c.tkpN)}</td>
+        <td class="nv ${skdLevel(c.total, P.total)}" ${c.manual ? `title="Total diinput manual (jumlah subtes ${d(c.sum)})"` : ''}>${d(c.total)}${c.manual ? '<sup class="ml-0.5">✎</sup>' : ''}</td>
+        <td class="text-left st ${c.pass ? 'pg-ok' : 'pg-low'}">${esc(c.status)}</td>
+        <td><button class="btn btn-sm btn-ghost" data-act="skdDel" data-id="${r.id}" aria-label="Hapus baris ${i + 1}">${ic('trash', 15)}</button></td></tr>`; }).join('') : `<tr><td colspan="9" class="muted p-6">Belum ada data.</td></tr>`}</tbody>
     </table></div>
-    <div class="flex flex-wrap gap-3 p-4 pt-3 text-xs muted"><span><i class="lg pg-ok"></i>≥ passing grade</span><span><i class="lg pg-near"></i>kurang ≤ 10 poin</span><span><i class="lg pg-low"></i>masih jauh</span>${man ? '<span>*Nilai TKP diinput manual sesuai bobot 1–5.</span>' : ''}</div>
+    <div class="flex flex-wrap gap-3 p-4 pt-3 text-xs muted"><span><i class="lg pg-ok"></i>≥ passing grade</span><span><i class="lg pg-near"></i>kurang ≤ 10 poin</span><span><i class="lg pg-low"></i>masih jauh</span><span>✎ total manual</span></div>
   </div>`;
 }
 function renderSkdOverview() {
@@ -2336,39 +2320,54 @@ function downloadCsv(name, head, lines) {
   toast('CSV diunduh (pemisah titik koma).', 'good');
 }
 function skdDownloadCsv() {
-  const head = ['No', 'Tanggal', 'Sumber / Lokasi TO', 'TWK Benar', 'TWK Salah', 'TWK Kosong', 'TWK Nilai', 'TIU Benar', 'TIU Salah', 'TIU Kosong', 'TIU Nilai', 'TKP Benar', 'TKP Salah', 'TKP Kosong', 'TKP Nilai', 'Total Nilai', 'Keterangan'];
-  const lines = skdSorted().map((r, i) => { const c = skdCalc(r), f = fmtN; return [i + 1, idDateLong(r.date), r.src, f(c.twk.b), f(c.twk.s), f(c.twk.k), f(c.twk.n), f(c.tiu.b), f(c.tiu.s), f(c.tiu.k), f(c.tiu.n), f(c.tkp.b), f(c.tkp.s), f(c.tkp.k), f(c.tkp.n), f(c.total), c.status]; });
+  const head = ['No', 'Tanggal', 'Sumber / Lokasi TO', 'Nilai TWK', 'Nilai TIU', 'Nilai TKP', 'Total SKD', 'Total Manual', 'Keterangan'];
+  const lines = skdSorted().map((r, i) => { const c = skdCalc(r), f = fmtN; return [i + 1, idDateLong(r.date), r.src, f(c.twkN), f(c.tiuN), f(c.tkpN), f(c.total), c.manual ? 'Ya' : 'Tidak', c.status]; });
   downloadCsv(`skd-tracker-${todayStr()}.csv`, head, lines);
 }
+/* live total preview inside the SKD / SKB forms */
+function liveTotal(kind) {
+  const f = $(kind === 'skd' ? '#skdForm' : '#skbForm'); if (!f) return;
+  const tot = f.querySelector('[name=total]'), man = f.querySelector('[name=totMan]').checked, v = n => hasNum(f.querySelector(`[name=${n}]`)?.value) ? +f.querySelector(`[name=${n}]`).value : null;
+  const parts = kind === 'skd' ? ['twk', 'tiu', 'tkp'].map(v) : [v('nilai'), v('extra')];
+  const sum = parts.every(x => x === null) ? null : parts.reduce((a, x) => a + (x || 0), 0);
+  if (!man) tot.value = sum === null ? '' : Math.round(sum * 100) / 100;
+  const tag = $(kind === 'skd' ? '#skdLiveTag' : '#skbLiveTag'); if (!tag) return;
+  const t = hasNum(tot.value) ? +tot.value : null;
+  if (t === null) { tag.textContent = ''; return; }
+  if (kind === 'skd') {
+    const P = S.skd.pg, sub = ['twk', 'tiu', 'tkp'].map(v), all = sub.every(x => x !== null), pass = all && sub[0] >= P.twk && sub[1] >= P.tiu && sub[2] >= P.tkp;
+    tag.innerHTML = all ? `<span class="tag ${pass ? 'pg-ok' : 'pg-low'}">${pass ? '✓ Lolos PG' : 'Belum lolos PG'}</span> <span class="ml-1">Total ${fmtN(t)} · ${t >= P.total ? '≥' : '<'} ideal ${P.total}</span>` : `Total ${fmtN(t)}`;
+  } else {
+    const K = S.skb, lvl = t >= K.target ? 'pg-ok' : t >= K.pg ? 'pg-near' : 'pg-low';
+    tag.innerHTML = `<span class="tag ${lvl}">${t >= K.target ? '✓ Target tercapai' : t >= K.pg ? 'Lolos ambang' : 'Di bawah ambang'}</span> <span class="ml-1">Total ${fmtN(t)} / ${fmtN(K.max)}</span>`;
+  }
+}
+const SKD_INPUT = { skdLive: () => liveTotal('skd'), skbLive: () => liveTotal('skb') };
 const SKD_ACT = {
   skdTab: el => { UI.skdTab = el.dataset.v; render(); },
   skdDel: el => confirmBox('Hapus baris Try Out ini?', () => { S.skd.rows = S.skd.rows.filter(r => r.id !== el.dataset.id); save(); render(); toast('Baris dihapus.'); }),
   skdXlsx: () => skdDownloadXlsx(),
-  skdCsv: () => skdDownloadCsv(),
-  skdTkpMode: el => { S.skd.scoring.tkp.mode = el.dataset.v; UI.skdRulesOpen = true; save(); render(); toast(el.dataset.v === 'manual' ? 'TKP: nilai diinput manual.' : 'TKP: dihitung per poin.', 'gold'); },
-  skdRuleReset: () => confirmBox('Kembalikan sistem skor SKD ke default (TWK 30×5, TIU 35×5, TKP manual)?', () => { S.skd.scoring = skdScoringDefault(); save(); render(); toast('Sistem skor dikembalikan ke default.'); })
+  skdCsv: () => skdDownloadCsv()
 };
 const SKD_CHANGE = {
   skdDate: el => { if (!el.value) return; S.skd.date = el.value; save(); setTimeout(render, 0); },
-  skdPg: el => { const v = Math.round(+el.value); if (!(v >= 0)) return; if (S.skd.pg[el.dataset.k] === v) return; S.skd.pg[el.dataset.k] = v; save(); setTimeout(render, 0); toast('Passing grade diperbarui.', 'gold'); },
-  skdTarget: el => { const v = Math.round(+el.value); if (!(v >= 0)) return; if (S.skd.target[el.dataset.k] === v) return; S.skd.target[el.dataset.k] = v; save(); setTimeout(render, 0); toast('Target diperbarui.', 'gold'); },
-  skdRule: el => {
-    const sub = el.dataset.sub, k = el.dataset.k, v = +el.value, R = S.skd.scoring[sub];
-    if (el.value === '' || isNaN(v) || (k === 'n' ? !(Number.isInteger(v) && v >= 1 && v <= 300) : !(v >= -10 && v <= 20))) { toast(k === 'n' ? 'Jumlah soal 1–300.' : 'Poin antara -10 dan 20.'); el.value = R[k]; return; }
-    if (R[k] === v) return; R[k] = v; UI.skdRulesOpen = true; save(); setTimeout(render, 0); toast('Sistem skor diperbarui — semua nilai dihitung ulang.', 'gold');
-  }
+  skdPg: el => { const v = Math.round(+el.value); if (el.value === '' || !(v >= 0)) { el.value = S.skd.pg[el.dataset.k]; return; } if (S.skd.pg[el.dataset.k] === v) return; S.skd.pg[el.dataset.k] = v; save(); setTimeout(render, 0); toast('Passing grade diperbarui.', 'gold'); },
+  skdTarget: el => { const v = Math.round(+el.value); if (el.value === '' || !(v >= 0)) { el.value = S.skd.target[el.dataset.k]; return; } if (S.skd.target[el.dataset.k] === v) return; S.skd.target[el.dataset.k] = v; save(); setTimeout(render, 0); toast('Target diperbarui.', 'gold'); },
+  skdMax: el => { const k = el.dataset.k, v = Math.round(+el.value); if (!(v >= 1 && v <= 1000)) { toast('Nilai maks 1–1000.'); el.value = S.skd.max[k]; return; } if (S.skd.max[k] === v) return; S.skd.max[k] = v; save(); setTimeout(render, 0); toast(`Nilai maks ${k.toUpperCase()} jadi ${v}.`, 'gold'); },
+  totMan: el => { const t = $('#' + el.dataset.for); if (!t) return; t.readOnly = !el.checked; t.placeholder = el.checked ? 'isi total' : 'otomatis'; if (el.checked) t.focus(); else liveTotal(el.dataset.for === 'skdTotIn' ? 'skd' : 'skb'); }
 };
-document.addEventListener('toggle', e => { if (e.target && e.target.id === 'skdRules') UI.skdRulesOpen = e.target.open; }, true);
 function skdSubmit(f, fd) {
-  const R = S.skd.scoring, n = k => fd.get(k) === '' || fd.get(k) === null ? '' : Math.round(+fd.get(k));
-  const row = { id: uid(), date: fd.get('date'), src: (fd.get('src') || '').trim(), twk: n('twk'), twkK: n('twkK') || 0, tiu: n('tiu'), tiuK: n('tiuK') || 0, tkpB: n('tkpB'), tkpK: n('tkpK') || 0, tkp: n('tkp') };
-  const bad = [['TWK', row.twk, row.twkK, R.twk.n], ['TIU', row.tiu, row.tiuK, R.tiu.n], ...(tkpManual() ? [] : [['TKP', row.tkpB, row.tkpK, R.tkp.n]])].find(([, b, k, N]) => b < 0 || k < 0 || b + k > N);
-  if (bad) { toast(`${bad[0]}: benar + kosong maksimal ${bad[3]} soal.`); return; }
-  if (tkpManual() && (row.tkp < R.tkp.n || row.tkp > R.tkp.n * 5)) { toast(`Nilai TKP harus ${R.tkp.n}–${R.tkp.n * 5}.`); return; }
-  if (tkpManual() && row.tkpB !== '' && row.tkpB > R.tkp.n) { toast(`TKP poin tinggi maksimal ${R.tkp.n}.`); return; }
+  const num = k => hasNum(fd.get(k)) ? Math.round(+fd.get(k) * 100) / 100 : null;
+  const row = { id: uid(), date: fd.get('date'), src: (fd.get('src') || '').trim(), twk: num('twk'), tiu: num('tiu'), tkp: num('tkp'), total: null };
+  const bad = ['twk', 'tiu', 'tkp'].find(k => row[k] === null || row[k] < 0 || row[k] > subMax(k));
+  if (bad) { toast(`Nilai ${bad.toUpperCase()} harus 0–${subMax(bad)}.`); return; }
+  if (fd.get('totMan')) {
+    const t = num('total'); if (t === null || t < 0 || t > skdMaxTotal()) { toast(`Total SKD harus 0–${skdMaxTotal()}.`); return; }
+    if (t !== row.twk + row.tiu + row.tkp) row.total = t;
+  }
   S.skd.rows.push(row); const c = skdCalc(row);
   reward({ xp: 15, points: 5, happiness: 4 }); FISH_FLASH = { expr: c.pass ? 'happy' : 'serious', until: Date.now() + 6000 };
-  save(); render(); toast(c.pass ? `Total ${fmtN(c.total)} — Memenuhi Passing Grade! 🎉` : `Total ${fmtN(c.total)} — belum memenuhi, ayo tingkatkan lagi :)`, c.pass ? 'good' : 'gold');
+  save(); render(); toast(c.pass ? `Total SKD ${fmtN(c.total)} — Memenuhi Passing Grade! 🎉` : `Total SKD ${fmtN(c.total)} — belum memenuhi, ayo tingkatkan lagi :)`, c.pass ? 'good' : 'gold');
   if (c.pass) confetti(40);
 }
 </script>
@@ -2377,36 +2376,41 @@ function skdSubmit(f, fd) {
 const SKD_XLSX_B64 = 'UEsDBBQAAAAIALxdh11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6kDkQ9ip68zy51hbYpbYT67+0EP255ecgboi6JIia2mEXxLuRtMzLHDUDWI/o+y8qhiqHke64x3YGMsRoPpB8eA8OibdeAhTEMOMzit7Dp1C5GZ3XPlkJ3sjpRJsPiWDQ6sScfq9wcChDneiU+ixNLOZcrBf+LU8sVU57mym/8ZAW/B7oXUEsDBBQAAAAIALxdh12axQhu7wAAACsCAAARAAAAZG9jUHJvcHMvY29yZS54bWzNkstqwzAQRX+laG+P5bxAON60dJVCoYGW7oQ0SUStB9IUO39f2U0cSvsBXWrm6swZmEYFoXzE5+gDRjKY7gbbuSRU2LITURAASZ3QylTmhMvNg49WUn7GIwSpPuQRoa6qNVgkqSVJGIFFmImsbbQSKqIkHy94rWZ8+IzdBNMKsEOLjhLwkgNrx4nhPHQN3AAjjDDa9F1APROn6p/YqQPskhySmVN935f9YsrlHTi8Pe1epnUL4xJJpzD/SkbQOeCWXSe/Lu4f9o+srat6XfC6qDZ7zsVyJVab99H1h99N2HptDuYfG18F2wZ+3UX7BVBLAwQUAAAACAC8XYddmVycIxAGAACcJwAAEwAAAHhsL3RoZW1lL3RoZW1lMS54bWztWltz2jgUfu+v0Hhn9m0LxjaBtrQTc2l227SZhO1OH4URWI1seWSRhH+/RzYQy5YN7ZJNups8BCzp+85FR+foOHnz7i5i6IaIlPJ4YNkv29a7ty/e4FcyJBFBMBmnr/DACqVMXrVaaQDDOH3JExLD3IKLCEt4FMvWXOBbGi8j1uq0291WhGlsoRhHZGB9XixoQNBUUVpvXyC05R8z+BXLVI1lowETV0EmuYi08vlsxfza3j5lz+k6HTKBbjAbWCB/zm+n5E5aiOFUwsTAamc/VmvH0dJIgILJfZQFukn2o9MVCDINOzqdWM52fPbE7Z+Mytp0NG0a4OPxeDi2y9KLcBwE4FG7nsKd9Gy/pEEJtKNp0GTY9tqukaaqjVNP0/d93+ubaJwKjVtP02t33dOOicat0HgNvvFPh8Ouicar0HTraSYn/a5rpOkWaEJG4+t6EhW15UDTIABYcHbWzNIDll4p+nWUGtkdu91BXPBY7jmJEf7GxQTWadIZljRGcp2QBQ4AN8TRTFB8r0G2iuDCktJckNbPKbVQGgiayIH1R4Ihxdyv/fWXu8mkM3qdfTrOa5R/aasBp+27m8+T/HPo5J+nk9dNQs5wvCwJ8fsjW2GHJ247E3I6HGdCfM/29pGlJTLP7/kK6048Zx9WlrBdz8/knoxyI7vd9lh99k9HbiPXqcCzIteURiRFn8gtuuQROLVJDTITPwidhphqUBwCpAkxlqGG+LTGrBHgE323vgjI342I96tvmj1XoVhJ2oT4EEYa4pxz5nPRbPsHpUbR9lW83KOXWBUBlxjfNKo1LMXWeJXA8a2cPB0TEs2UCwZBhpckJhKpOX5NSBP+K6Xa/pzTQPCULyT6SpGPabMjp3QmzegzGsFGrxt1h2jSPHr+BfmcNQockRsdAmcbs0YhhGm78B6vJI6arcIRK0I+Yhk2GnK1FoG2camEYFoSxtF4TtK0EfxZrDWTPmDI7M2Rdc7WkQ4Rkl43Qj5izouQEb8ehjhKmu2icVgE/Z5ew0nB6ILLZv24fobVM2wsjvdH1BdK5A8mpz/pMjQHo5pZCb2EVmqfqoc0PqgeMgoF8bkePuV6eAo3lsa8UK6CewH/0do3wqv4gsA5fy59z6XvufQ9odK3NyN9Z8HTi1veRm5bxPuuMdrXNC4oY1dyzcjHVK+TKdg5n8Ds/Wg+nvHt+tkkhK+aWS0jFpBLgbNBJLj8i8rwKsQJ6GRbJQnLVNNlN4oSnkIbbulT9UqV1+WvuSi4PFvk6a+hdD4sz/k8X+e0zQszQ7dyS+q2lL61JjhK9LHMcE4eyww7ZzySHbZ3oB01+/ZdduQjpTBTl0O4GkK+A226ndw6OJ6YkbkK01KQb8P56cV4GuI52QS5fZhXbefY0dH758FRsKPvPJYdx4jyoiHuoYaYz8NDh3l7X5hnlcZQNBRtbKwkLEa3YLjX8SwU4GRgLaAHg69RAvJSVWAxW8YDK5CifEyMRehw55dcX+PRkuPbpmW1bq8pdxltIlI5wmmYE2eryt5lscFVHc9VW/Kwvmo9tBVOz/5ZrcifDBFOFgsSSGOUF6ZKovMZU77nK0nEVTi/RTO2EpcYvOPmx3FOU7gSdrYPAjK5uzmpemUxZ6by3y0MCSxbiFkS4k1d7dXnm5yueiJ2+pd3wWDy/XDJRw/lO+df9F1Drn723eP6bpM7SEycecURAXRFAiOVHAYWFzLkUO6SkAYTAc2UyUTwAoJkphyAmPoLvfIMuSkVzq0+OX9FLIOGTl7SJRIUirAMBSEXcuPv75Nqd4zX+iyBbYRUMmTVF8pDicE9M3JD2FQl867aJguF2+JUzbsaviZgS8N6bp0tJ//bXtQ9tBc9RvOjmeAes4dzm3q4wkWs/1jWHvky3zlw2zreA17mEyxDpH7BfYqKgBGrYr66r0/5JZw7tHvxgSCb/NbbpPbd4Ax81KtapWQrET9LB3wfkgZjjFv0NF+PFGKtprGtxtoxDHmAWPMMoWY434dFmhoz1YusOY0Kb0HVQOU/29QNaPYNNByRBV4xmbY2o+ROCjzc/u8NsMLEjuHti78BUEsDBBQAAAAIALxdh13qY00qIR8AAPPAAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1s1Z17c9rItsW/ioqZmkpOeWLU3eLhxKmyMUYgBCZ2ztz7pxzLthJeB0Q8uZ/+boEe3U2vNsmZiWuqTp2RWdqtJbXW1oNf7HdPi9WX9WMcp86fs+l8fVp7TNPlyfHx+tNjPIvWbxbLeE7K/WI1i1L6cfVwvF6u4uhuWzSbHrN6vXE8i5J57f277WdXq/fv0ui2s5guVs7q4fa0Vq/z1vnFZat2/P7dYpNOk3l8tXLWm9ksWn07j6eLp9OaWys++JA8PKbZB7T2MnqIr+P045LWv0/Sm8UVfZBrx+XW7pJZPF8ni7mziu9Pa2fuycRrZqts1/h3Ej+tpWVn/bh46q2SuyH5oB2u15zsINwuFl8yuX+XfZRteh47f14vpwmZETXnW77o8pqTLpbD+D7txNPpaa3rkhp9SpOv8RXVnNZuF2m6mG13g3YqjVL67H61+L94vvUUT2Namcwut2vTWLtVDdpupGxTWM23szOwc3SWHcz/5MeiOlTZ3snLxUG53M4tHeHbaB3TtP2R3KWPp7VWzbmL76PNNP2wePLjfFa8bLxPi+l6+//O025d9sarOZ82a/KTV5OFWTLf/Tf6M58yqaIB1mf5+kxbn9VBAc8LuFbAW6BA5AVCK2iD9b18fe/A9Rv5+g1tfRftQTMvaB64gVa+fuvA9dv5+u1DDWXCbtLqB5eU86xPNHLlFjPt6lOdjWUuKeba1Sc7U8wlxWy7+nQLdAa6xYS7+oxbzvJi0t3trB/vArJN10WURu/frRZPzmq7fpYiIYpxylxRx/mUrbHN7nZF+jTrqcefcuV8p7CtksyzLnqdrmiNhDaVvr8OLpyrD92rsw9nN/3xyLn5cNYJuh8cVmeNd8cpDZStV452BbczMSnHtAPlXrDdXjCG94LBvdgpHOzFb7+49ToTb50OHbbUWcdpEi2dm9U3Z7xJj7LGl0Yb+s96ncwfnIdVdBcfOXfR3Jkmj7T+crV4WMXr2ca5Sxy6CDm18dd49TXr+tvjs4qX0SrKemjtjXMdT50vm3k20GxzFzmnTrJOaBrnm2j6xnTI4E5NTIpyyHh5ZDg8MlDpQOUCKl2oXEKlBxUfKn2oDKASQGUIlRAqI6iMoXIFlYlJUaZSPH/2CzjHO0XAs7/N6vyt4/dvPo56TvhxdPHxQ3bmGs7Gzm4oz3BSQKW7UxqGkwJa7u2UJg4sa7bd9lvnLDw/I9PnZzdn186rq7Pr6z792PtwdtF9DfbB343dMpxWUBlAJYDKECohVEZQGe+UtuG0gkdxYlKU08p7/rTy4GmVK3UwSTfR/OEhmjqD6O6J/gNOqHwQU5vJJVZKX9+LBmt5746/yqdXvho3nF/Qey9XUCZu/ghMZw42288lDw3Y/2gYcIAHDHKpgQYMrgwDDvGAYS6hTN2Mb86GTv+iezY0DDzCA49zyXDSXsEJmJgU5dRsPH9qNuCpmSu7tKy3e3n/Pjz7n1f1o18vfvV+vxlfnP3vq9evf4tmy7c1x49WiRPG883nTXae1t4d32dnW10X1DOv08DnLpa6DXy+wh3q7RRWl7LQ0ILg423283JXKm/V1fIBLg/ycjmJbqOh1g9xfZjXc6meu65aP8L14wY+w+Ahm5gU5QxrPn+GNeEZtlOYMNw4NfFpgaVuE58W0EUvd2G46vp4U30sDbAUYGmIpRBLIyyNm3jC4cGYmBRlwlvPT3gLTngLT3gLTziWui084dBFr4UnHG+qj6UBlgIsDbEUYmmEpXELTzg8GBOTokx4+/kJb8MJ3ykMXYDHNBw91K3poe8xSTf0PHeXXSzyK8sb52z+8CVy6vSAl+Y3Qmt63nt0pvFTlD1UxqvbaLVJCnX+LTI9/nVyF03DuYWlbi4ZDucl3OFeXtQGOzxKplHiRLNbMuzc0pPy2rlN1hHt/+aW9mv3COu8WqsPuK+dzwkdh4gedb/EaTxPN/TcnO357nAF8SyeX52NPpyb9t7fWeJ1wzmNpQGWAiwNsRRiaYSlcS6ZngThJExMinJOu/Xy3M1uvdFrGyh1sHSBpS6WLrHUw5KPpT6WBlgKsDTEUoilEZbGWLrC0sQoqZMrvZKzvJPbSRy9letEq8hZRl+i5GT7dil/Ejtyrjez23h15HzezKYU2fN4Hq0cetZxtvfBDj2kHDnreJVGzi7s9JDhvPqymC5mSqTfONcR1R8Va/0RHG9LbxYpdYDdWNdplG7WThqvMgeLvFka33DhPZ0YJfWIFe8FG5a3m/jFYC5x9GpwtDA15eeq8gNuKL14rnQ3Rc6xM1x8ibK5GxtG6RajWJ5fnVe87qwX0fS1YYBLdQAttFjzC83ynEsb9uCG++oAWrixFhSa5XnYeSXwhofqAFoTwNqo0OBz8/ak3ybBsNnxc+UBXRRXdLrQVfG4CE1xa2EMC34fbJTUsPDnb4hc/K44l7jhlrVj0S4sWrfQ0Jm87VHGM/iZwm2LMhT2nitEU+kXhejcR1b7zxUiq4PnCpHVoChEaUFWh88VIqvhc4Vbq/8yvVkqKg33sWOLdoVP1IlRUpNQvFB3LUnAb9RziVc32F/fa+8zOsU6bWkd0XD19y4X+XoCvUc9T+iKMHV6dM9MN9FXq2QWOb/90mIuoyv22BlFGYRALegX13ilyEeXX/24XLVwWazEatl7sv7lKyo7rdWO6H+8/jv98Dp/I+Y21cpeUcn3K2npX15RuPeyyuhLW6m/58uvfHm/+5Uvpr/M2vNVVfqyr6a2ycDkiwntVdeer6AcXXi/B5Iv7aQIi0qh7HZLexW2575Xjn/9Mcx+OqI9PKLRXpdbamuDjItBds2jeAlKg43KweiHs9FFNt5vD+nb0197vzaygXc/9OmH0atsG7ufg18br49qYfbAtnlMnKv869De7utQuoplt3tJ9tSbfqGr2bfIOXlNWzmPp5uZM8vLjpzo20JebRo9JNmK5Y4ctr66r1c4qhOjpPYC74BegL8GySXRkM8YvRd4xl7QFnov8Oy9IIiypFPqr+LPm+w5fNS/KpvBVURP2M6ZsQt4hrQJvQvkKzWrLHtyFyhD4zb0LpBXtvYraUlKW13vAiZfTb0L6L78ylfWBSpfLb0L6L6qSl/2pX+nFJh8MU/vArqvoBx92wU81J3ColLpAg2mdwHdfa8cf9cFPAqrR13AK8PD9YM3LgZp73cBT+8CntwFPLULeP+ELoC/bjJKahdoHNAF8DdOuaTcEXC9CzRMXYDVW3oXaNi7wNlymmwfDof0lPBIh6NzdlN2getktplmIjc2gsbzl93LYiXpdqAhN4JGGThPbwSNvduBRtkIGviy6xt9NfRGoPvyK19ZI6h8tfVGoPuqKn3Zl35zFph8sabeCHRfQTn6thE0UIMKi0q1EezdDujue+X4u0aQ5bVBjaBRNQLG9UbQgLcDDb0RNORG0FAbQePnNoLv24DeEPC3g0ZJbQjNAxoC/oIwl5TbAqE3hKaxITCmN4TmX/SIwIw9ofl89i6LlaSbg6bcE5rlOS70ntDcuzlolj2hibPnG3219J6g+/IrX1lPaKJHl8Ger6rSl32193qCwRdr6T1B9xWUo297AvQVFpVKT2jq35bvue+V4+96QpOi26Se0Kx6gnD1ntCENwdNvSc05Z7QVHtC85/UE/AXyEZJ7QmtA3oC/g45l5SbBE/vCS1jT+ANvSe07D2Bcn/25TZaOcFitpkn2dd1navRNUJzu8V4tlvxy2Il6c6gJXeBVnlWc70LtPbuDFplF2jhW3Hf5Eu/oe7v+fIrX1kXaKE7lsGer6rSl3259b02YDLW1tuAbiwoh9+2gRZ6pgqLSrUNCL0N6PZ75fi7NtCitLaoDbSqNuC19TbQgrcGLb0NtOQ20FLbQOuf1AYwVmCU1DbQPqANYLIgl5Rbg4beBtrGNuDtvT1s29vA7qVA8aAQRvO7ZJWUNwf++ObaMbOJ3WJk2+X3slhJui1oyw2hXZ7fTG8I7b3bgnbZENr48uubfOnv2fp7vvzKV9YQ2uh2ZbDnq6r0ZV9ufe+lgcEYd/WGoBsLyuG3DQEaC4tKtSG09Yag2++V4+8aQpty26aG0K4agt5VxsUghvuCtt4Q2nJDaKsNof1PagiYyTBK6j9OqT/fEBimNXJJuS/QLr2dYh0DAX6Ra8JAoXQLzURuFBrT55mqpBSzenGEtQwX9RzX01KVGS3JFmt9aM2vrFGQkbUBtFbV+9haYLE2hNaCcugsyshaWNQbvl8fQdu9cuxtjFn9iHbxiMZ6bd7KuBhp/6JejlRkmNWlDBc/5BmmDfzUDGupxKGZGCU1le4BqcSYTS4pl+mWnkrXkkrXkkrXkkq3uETspcqVU+miVLrFJQDW0xJOJbbWh9b8ylqWSmBtAK1V9T62FlisDaG1oBx6m0pgLSzqjalEtnvl2LtUupQfl1LpwlS66MpajlSm0pVT6aqpdF82lZjYMkpqKtkBqbT8U062f61s66lkllQySyqZJZUMXiuZnEqGUsngtZKVqWQ4ldhaH1rzK2tZKoG1AbRW1fvYWmCxNoTWgnLobSqBtbCoN6YS2e6VY+9SySg/jFLJYCoZvFYyPZVMTiVTU8leNpWWfyr8LBrG+AGpxGhYLinXSreux5JbYsktseSWWHJ4seRyLDmKJYcXS17GkuNYYmt9aM2vrGWxBNYG0FpV72NrgcXaEFoLyqG3sQTWwqLeGEtku1eOvYslpwBxiiWHseTwYsn1WHI5llyNJX/ZWGJOzSipsTyAU2OYU2MmTk0H1dgeqCbFUlhiuYdKSbEUoO9TlRxLgWIpQG+v6mkJxxJb60NrfmUtiyWwNoDWqnofWwss1obQWlAOvY0lsBayPbpMiiWy3SvH3sVSUIAExVLAWEKwrBypjKUMljEVLGM/GSzTY4mRMaOkxvIAZIxhZIwZkDH9BWmH7TFjUiw9Syz32CUplh7o+1QlxxKcvD3mgd5e1dMSjiW21ofWfCbTXsjaAFqr6n1sLbBYG0JrAZOBL2QtZHu4lxRLZLvHFNiLeRQgj2LpwVhC0ovppBeTSS+mkl7sJ5Neeiwxw2WU1FgewHAxzHAxA8Olf5HZYXsQlxTLhiWWeySRFMsG6PtUJceygWLZAL29qqclHEtsrQ+t+Uxmr5C1AbRW1fvYWmCxNoTWAibjV8hayPbgKymWyHaPKegVywLUoFg2YCwhd8V07orJ3BVTuSv2k7krPZaYpDJKaiwPIKkYJqmYgaTSvx3rsD2USopl0xLLPZhHimUT9H2qkmPZRLFsgt5e1dMSjiW21ofWfCbjT8jaAFqr6n1sLbBYG0JrAZMJKGQtZHv8kxRLZLvHFPqJNSlATYplE8YSok9MR5+YjD4xFX1iPxl90mOJYSajpMbyAJiJYZiJGWAmHa/pFCsZY9myxHIPrpFi2QJ9n6rkWLZQLFugt1f1tIRjia31oTWfyTwSsjaA1qp6H1sLLNaG0FrAZCIJWQuLemMske0eU2gk1qIAtSiWLRhLiCIxHUViMorEVBSJ/WQUSY8lhouMkhrLA+AihuEiZoCLdLisw/boIimWbUss9xAXKZZt0PepSo5lG8WyDXp7VU9LOJbYWh9a85lMBSFrA2itqvextcBibQitBUzmgpC1sKg3xhLZ7jGFCWJtClCbYtmGsYRAENOBICYDQUwFgthPBoL0WGLExyipv0z1AMSHY8SHGxAfHa/tcAvjwy2MD7cwPhwyPlxmfDhifDhkfMp6WoKxtFjrQ2s+lxkfZG0ArVX1PrYWWKwNobWAy4wPshZyC+MDbfe4wvjw+hHt4hGNhWLJIePDdcaHy4wPVxkf/rKMD07NxCipsTyA8eGY8eEGxkeHXDvcAvkUAxhjaYF8Cm3/asllyIcjyKeo379alvW0hGNpgXygNZ/LkA+yNoDWqnofWwss1obQWsBlyAdZC4t6Yywh5MMVyIe7FCCXYgkhn2Kk/asl1yEfLkM+XIV8+MtCPjg1E6OkxvIAyIdjyIcbIB/9H3V2ipWMsbRQPhzzKpcc8SpUJccSUT4cMSlVPS3hWFooH2jNr6xlsUSUD7RW1fvYWmCxNoTWgnLobSwR5VPUG2MJKZ9y7F0sGQWIUSwh5VOMZLhaMj2WMuXDVcqHvyzlg1MzMUpqLA+gfLjljwUYKB/932J1uIXyKQYwxtJC+XDEq1CVHEtE+XDEpFT1tIRjaaF8oDW/spbFElE+0FpV72NrgcXaEFoLyqG3sUSUT1FvjCWkfMqxd7HkFCBOsYSUTzGS4WrJ9VjKlA9XKR/+spQPTs3EKKmxPIDy4Zjy4QbKR/8XUR1uoXy4hfLhFsqHQ8qHCzmWiPLhkPIp62kJx9JC+UBrfmUtiyWifKC1qt7H1gKLtSG0FpRDb2OJKB9uoXyg7V459i6WggIkKJaQ8uGQ8ilHKmMpUz5cpXz4y1I+ODUTo6TG8gDKh2PKh5t+MZRO+XAL5cMtlA+3UD4cUj5cpnw4onw4pHzKelrCsbRQPtCaz2XKB1kbQGtVvY+tBRZrQ2gt4DLlg6yF3EL5QNs9rlA+3KMAeRRLSPlwSPlwnfLhMuXDVcqHvyzlg1MzMUpqLA+gfDimfLiB8tF/W06HWygfbqF8uIXy4ZDy4TLlwxHlwyHlU9bTEo6lhfKB1nwuUz7I2gBaq+p9bC2wWBtCawGXKR9kLeQWygfa7nGF8uFZgBoUS0j5cEj5cJ3y4TLlw1XKh78s5YNTMzFKaiwPoHw4pny4gfLRf/Fmh1son2IAYywtlA9HvApVybFElA9HTEpVT0s4lhbKB1rzuUz5IGsDaK2q97G1wGJtCK0FXKZ8kLWwqDfGElI+XKF8eJMC1KRYQsqnGMlwtdQpHy5TPlylfPjLUj44NROjpMbyAMqHY8qHGygf/TdhdoqVjLG0UD4c8yqXHPEqVCXHElE+HDEpVT0t4VhaKB9ozecy5YOsDaC1qt7H1gKLtSG0FnCZ8kHWwqLeGEtI+XCF8uEtClCLYgkpn2Ikw9VSp3y4TPlwlfLhL0v54NRMjJIaywMoH44pH26gfJhO+XAL5VMMYIylhfLhiFehKjmWiPLhiEmp6mkJx9JC+UBrPpcpH2RtAK1V9T62FlisDaG1gMuUD7IWFvXGWELKhyuUD29TgNoUS0j5FCMZrpY65cNlyoerlA9/WcoHp2ZilNS/s3sA5SMw5SMMlI/+62I7wkL5CAvlIyyUj4CUj5ApH4EoHwEpn7KelmAsLdb60JovZMoHWRtAa1W9j60FFmtDaC0QMuWDrIXCQvlA2z2hUD6ifkS7eERjoVgKSPkInfIRMuUjVMpHvCzlg1MzMUpqLA+gfASmfISB8tF/Y2tHWCifYgBjLC2UT6HtXy2FTPkIRPkU9ftXy7KelnAsLZQPtOYLmfJB1gbQWlXvY2uBxdoQWguETPkga2FRb4wlpHyEQvkIlwLkUiwh5VOMtH+1FDrlI2TKR6iUj3hZygenZmKU1FgeQPkITPkIA+Wj/wbVTrGSMZYWykdgXuVSIF6FquRYIspHICalqqclHEsL5QOt+ZW1LJaI8oHWqnofWwss1obQWlAOvY0lonyKemMsIeVTjr2LJaMAMYolpHyKkQxXS6bHUqZ8hEr5iJelfHBqJkZJjeUBlI/AlI8wUD5cp3yEhfIpBjDG0kL5CMSrUJUcS0T5CMSkVPW0hGNpoXygNb+ylsUSUT7QWlXvY2uBxdoQWgvKobexRJRPUW+MJaR8yrF3seQUIE6xhJRPMZLhasn1WMqUj1ApH/GylA9OzcQoqbE8gPIRmPIRBspH//XCHWGhfISF8hEWykdAykcIOZaI8hGQ8inraQnH0kL5QGt+ZS2LJaJ8oLWq3sfWAou1IbQWlENvY4koH2GhfKDtXjn2LpaCAiQolpDyEZDyKUcqYylTPkKlfMTLUj44NROjpMbyAMpHYMpHGCgfrlM+wkL5CAvlIyyUj4CUj5ApH4EoHwEpn7KelnAsLZQPtOYLmfJB1gbQWlXvY2uBxdoQWguETPkga6GwUD7Qdk8olI/wKEAexRJSPgJSPkKnfIRM+QiV8hEvS/ng1EyMkhrLAygfgSkfYfp7bDrlIyyUj7BQPsJC+QhI+QiZ8hGI8hGQ8inraQnH0kL5QGu+kCkfZG0ArVX1PrYWWKwNobVAyJQPshYKC+UDbfeEQvmILEANiiWkfASkfIRO+QiZ8hEq5SNelvLBqZkYJTWWB1A+AlM+wkD5cJ3yERbKpxjAGEsL5SMQr0JVciwR5SMQk1LV0xKOpYXygdZ8IVM+yNoAWqvqfWwtsFgbQmuBkCkfZC0s6o2xhJSPUCgf0aQANSmWkPIpRjJcLXXKR8iUj1ApH/GylA9OzcQoqbE8gPIRmPIRBsqH65RPsZIxlhbKR2Be5VIgXoWq5FgiykcgJqWqpyUcSwvlA635QqZ8kLUBtFbV+9haYLE2hNYCIVM+yFpY1BtjCSkfoVA+okUBalEsIeVTjGS4WuqUj5ApH6FSPuJlKR+cmolRUmN5AOUjMOUjDJSP/ocAO8JC+RQDGGNpoXwE4lWoSo4lonwEYlKqelrCsbRQPtCaL2TKB1kbQGtVvY+tBRZrQ2gtEDLlg6yFRb0xlpDyEQrlI9oUoDbFElI+xUiGq6VO+QiZ8hEq5SNelvLBqZkYJSWWXr1Mn4dhnlzy0J/W+9comUaJcxNcOXdJMl9uUmcWzTfR1FnH6w0pt4vbReq42z+25771nFereJ5GdGzoMX33GWPe6zeO89svbou/dZx8wD8C57dotnyb/WU+59Q5j+fRitZhrvfW8aTVr9MopYP7mHyONs7n5EuUlR5lVUfOHR3DzNk6nm2i+bft3wNu1WmAZT4/D9n8vDH84b8rfEgmRkk9tFVj8zCQkUvw0HYi2rVofkK7kUZOw7mNVsnaWcarNJpFTnQXTaNH59Nini4ey79lmCazJWkpHYvHaEnHJaH9pB1/9ZkOOR2N3YerzYz+/y5xviymi5mzoJYcpcn6tflI4C/HjZJ6JFh1JPB34FjqYOkCS10sXWKphyUfS30sDbAUYGmIpRBLIyyNsXSFpYlRUieXV5OLv0nFUgdLF1jqYukSSz0s+VjqY2mApQBLQyyFWBphaYylKyxNjJI6uaKaXPx9HJY6WLrAUhdLl1jqYcnHUh9LAywFWBpiKcTSCEtjLF1haWKU1Mn1qsnF3+pgqYOlCyx1sXSJpR6WfCz1sTTAUoClIZZCLI2wNMbSFZYmRkmd3EY1ufi7ASx1sHSBpS6WLrHUw5KPpT6WBlgKsDTEUoilEZbGWLrC0sQoqZPbrCYXv2HGUgdLF1jqYukSSz0s+VjqY2mApQBLQyyFWBphaYylKyxNjNJuco/Xj3GcXtB9+/t3s3j1EHfi6XRNN/ebebr9HeXSx84qvqcpbpx0W7Xj/c/bJ9226XOXnZy73KCEjZOxaaTAOxl6hs9HNNLIOFJASugy09bFSVcYPu9QRcc41jk7GRtHct2TsesaFJ/GGhi3fkHKhXErY1LGRqUnTsYmx+fZ5k3rN05801HseSe+6Sj2vZOB6fNe+2Rsmr8uOe2Zj6130jGNdOGddE2fh97J2PQ5PY+SYNq3fuNkYDxDGidD4zno1WmkeqYcV2czxWAxv0vSZDGPppeLFT1yZq86nPV/djvuipPslRmtdv9hM42d9NsyPq3Ffy5XMT2sL+Y1Z7lKFqsk/bbN0N2f9/2701r2LJ4ulv37m9Um3r1RvKexN9Poffb2pn89+hiedz+8ouFfH9H/le9yslcq+YoUxO0mD9o0Kzft/uimf3frP7p1Xm6d4a0rWzZt6Ng4E89M0IAmaHDoBInvnqBBdpQGboVU/egh8r57gvY2/V9MUOO7JmjwV05QSBMUHjpBze+eoDA7SmFxlIIfn6DWd0/Q3qb/iwlqf9cEhX/lBI3c7KJyaIurSzNUORt2L29e/Tp2xVHr9Wn5wrn2gwfDdaWjYdqIRxvZvqQ2bgEdheyF5b+jaUL/Ja28j8keOlWpODJdN7tByF5ZPy6eLlaL5cXiab47NemDfvZaOST30UNcfthdrRar8kPaj2g6XTydT6P5l+06cabfJOmU1Js/gvwDupitE6eev3nmdedz9BTdRnPnNnu//KaWH62nx8U0rjmLZbyK0qzqNk6f4nheHSP3fb08Im75Kdv+G4Hyh3fH6u6i3fdp9/2/cff7H8277/31u+/9wO4HtPvB37j7wZVx94X3F+yw+JEdLjr137TD5Vcy5W5XX9JE8zRaRY7wtl+OMPZ9x0DaW/kgMPYjR6FDR6HzNxwFOr7RevMl+wIt+6LpIZo637IvnL5mDsrdJS/K3j6sYvpkdfMYKXt8cXbTfcXqTBy5R+5ree/39lL7gG54l2QzjFYPCfXAaXxPLbD+pkn3J6vd19+7H+gStN2V20WaLmbbxcc4uotX2Qqk3y8WafHD8W7M6zjdLB3q4dlXadm2Tmt0CO7Wn6Il7dN9kt4siq/Y6/nPfyR36WM2OA0xjR+iT98uVtFTdnH6czadr09oA49pujw5Pl5/eoxn0foNHZo5affbvk4/rh6OF/f3yaf4YvFpQ5ed9JjV643jVTzd7e5jslzTrp0kdDGJ5t/WX2fT7RPA02L1Zft4+/7/AVBLAwQUAAAACAC8XYddxZAFfGsBAACeAgAAGAAAAHhsL2NvbW1lbnRzL2NvbW1lbnQxLnhtbI1S20rDQBD9lSFPitpNqw1S0jxoQUpEC634PG2mydrsJuxM0Ef/wT/0Sxx7ERSEsrAzZ3eWc87MpqvGOfLC8OZqz+OoEmlHxvCqIofca1ryerNugkNRGErDbSAsuCISV5tBHCfGofVRlmInVRP4kGSLgKsNhdTs8SHRij3tvWX5ARBoPY4mwwh2ZdNiHMURcIUt7fIsFXrTB5JN2YJD32ENgr4sNc7zCTBxhxZesHjVk0DsLNzkD8Z61jK2PZjQGrtaoMBgoaXgrBdEP4JBfDGnVsgtKVwM4kHSS41SmR2j2Wv8I/YuOUbsDJmtL6EMWBAUOwUjWDznkAzPYTF9gutYYz6DfpLAyYZEGTr0W0+3s4c5CAXcVDac9mDRiHqzBel+2e+f/bWiqTak83iMgbx/eYyDx5Zt47EewUvnaqy0w6+4VK5Cub4pG+tB1GNp4WQLrj7fP4anOpAlljqRFYou/48k8+s7HBBnX1BLAwQUAAAACAC8XYddeUuj20MCAABnCgAAIAAAAHhsL2RyYXdpbmdzL2NvbW1lbnRzRHJhd2luZzEudm1s7ZZRT9swEMe/SuS9UpqkBYbbVJqYeNsmbUh7RG58bQyOL4qvJeXTz47drq0QA2niqXlInPP5fPe/n6NMu1rPpsam3FaiAS02uKLEGY3lzlqwVWu4LSuohR3UqmzR4oIGJdYcFwtVQnyw3ZrstTXrWrPE+XDoqGAgFbGwu5K1aI5mEilIFCxjw9l0eJSiX5UHA20a2O2e/3P3refoHbUpWbD7LnXXPeVpzpISsZVWPUPB8uwyTc/6uy9txG3jCui9GkFVweozHabb4KrDowMWi6AWHyF5QGUsbbQLWSuC1lftp32QZNkKqcBQXzA+FozCXiUaAyV5CQrWulHUak+ave6+ra8HKr3azSOVQhafDoSKFTVoFSk0XMwt6hXBJKlFu1RmoGFB/OL6PL9oaBJthA3Pzr3hSUmqeDYeN92kArWsiF9du/HzQBkJHc8ma2XVXGlFG14pKcGwZKG0LlFj65JZuAuywJzTF6hG6fIRK8KDttoszS8ji3590gfI/0YY7nSU+JTE8HMtykeW4NyWqxakb0v067vmNz3okEEDWw9yoM+x2ypUWxxI5VvoZBoITbzPcTaVar318UvclFoa7mXbnYsYKvByoz0oX93ReduhiE2ErgTX9x/zB5fCXZ/td6Qto99wDb8VVTegtY1g/nL4H9u+uJxvnXyzW6EtBBJ3tt7jJz7NxmHCD0PKDonazEbBHN/iy66a/W/Aiem3Mn11YvpjmL54menLE9P/nenPJ6Y/huksfxnqLH0H1UP/h/kHUEsDBBQAAAAIALxdh13zJMirqAAAAJUBAAAjAAAAeGwvd29ya3NoZWV0cy9fcmVscy9zaGVldDEueG1sLnJlbHO1kUsOgjAQhq/S9AAMuHBhwBUbt4YLTEopjX2lrQi3t0RBSFy4cTf/PL58yZRXrjBKa0IvXSCjViZUtI/RnQAC67nGkFnHTZp01muMKXoBDtkNBYdDnh/Bbxn0XG6ZpJkc/4Vou04yXlt219zEL2BgVs+jQEmDXvBYURjV2l2KIktgSi5tRdcD+JvToFXt8SGN2Fu1r+ZH+r1VZMNih2YKc0hysPvC+QlQSwMEFAAAAAgAvF2HXRsA/tU6JAAAZ1cBABgAAAB4bC93b3Jrc2hlZXRzL3NoZWV0Mi54bWyt3Wt32liWxvGvwrh79VTN6ooNAozTSdY60Q1dkAQIBLwjMUno+DY27qqeTz/Yxlak6L91VO5+UZ34h7TPMVuPiEu78u7369vvd982m13rj8uLq7v3R992u5u3x8d3n79tLtd3b65vNld7+XJ9e7ne7X97+/X47uZ2sz5/POjy4rhzctI/vlxvr44+vHv8WnL74d1u/cm8vri+bd1+/fT+6GT/kp7T7R8df3h3fb+72F5tktvW3f3l5fr23x83F9e/vz9qHz1/YbL9+m338IX9q2/WXzfTzW52s3/9l+0uvU72XzjY8Uu18+3l5upue33Vut18eX+k2m+VNTh5eM3jS+bbze93P/y6dfft+nf3dnse7hey3/HJUevhu/Dp+vr7A3vnD196qH21af17enOx3a/GOGrtrm/CzZedubm42NfoHrXWn3fbf22S/cveH3263u2uLx98v4/derf/0pfb6//bXD2uYnOx2b92v76bn178dJLDSR++Cf972EO+xYdF/fjr5704j+/J/jvzaX232X+7s+357tv7o8FR63zzZX1/sZtc/z7cHL6bvYfzfb6+uHv8Z+v3p9d23vSOWp/v7/bLORy9X8Ll9urp/9d/HL7VPxzRPoUDOocDOuUDDDjAOBxglA6g13cPr+/qrqh3OKCnu6L+4YC+5opOD68/1V3R4HDAQHdFZ4cDzjRX1D55fttOdNfUfnmnf3qrscrze90uv9l4xPOb3dZ9t9vP7167/PYN6Ijnt69dfv8e1lt9yPM72P7pLcRDnt/D9k9v4gkd8vwutstvIx7SeX4fOz+9j3jI8/vYKb+P9C3uvFyyj2/j8VM6PEaLtd6tP7y7vf69dfv4+ocI6Xafz/MSKvuU/Pzwisfgenzh/qsPN4Ljzwf5+CSdR9lePUT/dHe7f8V2X2r3IZ7bk7lnZ61pYLWSiZ2oiUq9OGp1Tjr9d8e7/ZkeXvhyuhEWilBilARljDJBmaKkKDOUOUqGskBZoqxQFL+r6iOTyWRV0fG+y15arfPSUR3sqCcxoKP+9pd2Z7Dvnn+0Jturr9/Xd+ur1vW+Z9e77V3rfH27be0/m7SOHvvtdnOzvl0/3pjT2/Xn75vbozct727bStXEtdP/af3y/f5qf5bW5f35+tfW3ebufv1w/O3X/celm9vtp/X+k8f9m6o+xeVHKDFKgjJGmaBMUVKUGcocJUNZoCxRViiKe0V9ZDKZrCoq9Knx0qcG9umT9J7o7rFFv3z4b2i8//6vj/u8+/Lh3b8+nLSGD2062lzd//P+IRjfHf/rx9bCihFKjJKgjFEmKFOUFGWGMkfJUBYoS5QViuK3V31kMpmsKiq0VveltbrYWigmioViozgoLsoQxUPxUQKUEGWEEqHEKMmT9OgTjKVS1XInyvGC1i8vN5q//WXQae/vQf9cX33d34DOt/ef1t9+rbhRzLFwhrJAWaKsUBT3meJGU9xpqrLVCj3ee/pE2enwJ8oeNv+T9OgDQBqnKmxFXqi8p/D86XtuHs7QrbhKsKx9OKhHZe1pK1OZmqqoFdgfVeRO1f6Xv6RZUPW+O4fT9SuuLVzD8HDQqbAGL0rt0HbtaOqp1mw0G+2X4M2qluAdzjaouCBxCcHhoDNhCcH+Q3yQ2hNvmu4vimTifVSWt19GkFQtI3w6Y/+k4krGZUQoMUpyKNTGxml93/xWscJx3YHXu/VFxXGTuuOePkjS4dO6w7Og4qi07ihvVnHUrO6oIKkKL/xeZygLlCXKCkVxTqiPTCZTZQIUwqtfH159DK8n6Xcqbt0HMipSCc9nHw6qiDLnQL2KhMHzDQ8HVcSSd6DTirjA8wWHgyoyJjzQWcV1j+eLUGKU5ElO84D514d28TP1+OUlD5/RPecX/pgetbvvj47+Hqlffv27+KpfDx/nO2eDYrHJnyv2V/OvZ8/nNAYnxXNO9c/pam3AzTfQ7xVrpfq1fK1afl7rtFRrVq4VT+q/XfyC0eMLfq1b0ChfULtXevfm2GcZygJlibJCURwv6iOTyVSZL4XMOz1knvAjwFPMvCc5xXuLPUm9yHW9qo9qh2M7h/ffnkz2HTBSC6EL/hr9td19u/9n9+zXv5+8XDKn3eIbaeGC7UNR/IQpLNg5HNttsmD3ccFuccFnpUvcxfUODzX5oymv1zsc22+yXv9xvX5xve2T0rXr44KDQ1H+HMsLDg/HDposePS44FFpwadnpZ+s4IIjlBglOf35ttMp3XZOG9wJelq3nd5Lv7dPS7edP1dMvu3on9PV2oCbb+C0VCvVr+Vr1fLzWoPybadcq+a206u77fT0bjsvC2r3S60yxz7LUBYoS5QViuKEVx+ZTKbKBC7cdgb1t50B3nYGtbcdO7LUsOquM6i863hR47vOTx/+LFyvPai969B6nUHlTUdeb+VNp/xZz8XlDge1Nx1arjeovOfIy62855Q/Lvq43GBQe8uh5YaDyjuOvNzqO075w+QI1xuhxCjJ4Oc7jlG64wwa3AT6Wnec/svdoVMqNvlzxeQ7jv45Xa0NuPkGyt2U6tfytWr5ea3yvmblWjV3nH7dHaevd8fp53ec8h90sM8ylAXKEmWFojjc1Ucmk6kyfQt3nLP6O84Z3nHOau44T/9WueqGczjy7Mcrt9wiFha2z2puHVjYeTpy8GNknJXvAVh3eFZzD8C63qFu+4e67U5pwz4WDs5q0hwLh4fCnR8Llz/+jbBwhBKjJGc/x3Lpz6LjswZJeaoVy6cvEdot/bBr8ueKybGsf05XawNuvoFyrVS/lq9Vy89rlf/QPSvXqonl07pYPtWL5dP8D6mld2+OfZahLFCWKCsUxQmoPjKZTJXJVojlh6fe6nL54TUQzAfCZJ6oVP328I+qbD4cPDAKn//U3J4o127+cyij98b44X+ljOdN2M+boJSXNuE8b6LbdBOVf0w4PX1TvknwwofPC6fbhLRw73nhvaYLr/wDw+DsTbuf/6/0IxKfNxE8b4JuOdImwudN9JtuovqPEf3BG97EiDcRMcVMyfPWf7yBld7+cf4ajZvKQOsONni5ZHqlH9RN/mQ1+RbW4KSu1hbcfAvlTxhpg2K+VjE/L9Y+Kd/FfqpWcxsb1N3GBnq3sXxJ5Z++z7nfMqYF05JpxaSEu4b6KJgpWHWIF+9nbY37WZvvZ080oDCa2qE39YatwD48ylp5Xzuc5OnnGvsN/WaeHd6u37rdHxOmHDEWL81+Pis9IKKzNOdwkrOnft3fvH5zXpbWrrj34HKGz2eiO7/Ocrznkxx+HrhfjveyHOPkzYDv5z4vLXg+K93PdZYWPp/k6b6+v9H8FubfqX7hk4ZRvk/g0iKmmCk5UOE+0S/fJ9oNkvtM6z6RR3o5ZCZ/slrNfUL/pK7WFtx8C+U/f6QNivlaxfy82E//xm72U7Wa+8RZ3X3iTO8+kS+p/O/k5txvGdOCacm0YlJCGquPgpmCVcdo8T6RD0S0eSLiQL0TSJL/ibYX+eDC+fZyfXf//fv6qnW5vrpfX7Raf/tLe2D8o9Wabi62d9tvre+b1uHhtPetyXq3/m3/lq0fHmo97XT+8Uy/fNv+c32/f8Xd/fn6W+tyc7G+vFnfP9f5tXIugncRMcVMyYEKoXNaDp3CazYaYdA50YmezstH8r9Ex6qcPa8p+mMC/XzuaeNzu1obcqUNpY2L+lpFfanoDIrKufRUVwicxxfU55K0sjn3ZMa0YFoyrZiUkAvqo2CmYFalFYMpn4Bp8wgMk8lkMdlMDpPLNGTymHymgClkGjFFTDFTcqBCLA7KsWg0Tqi2Viy2pVh8TdG6WGx6bldrQ660obRxUV+rqC8VnUHRmlhs18ViWy8WhZXNuSczpgXTkmnFpIRUUkIsKSGXVHUwFWMxn95q8/gWk8lkMdlMDpPLNGTymHymgClkGjFFTDFTcqBCLJ6VY7HbOKE6WrHYkWLxNUXrYrHpuV2tDbnShtLGRX2tor5UdAZFa2KxUxeLHb1YFFY2557MmBZMS6YVkxJSSQmxpIRcUtXBVIzFXh6LPNjHZDJZTDaTw+QyDZk8Jp8pYAqZRkwRU8yUHKg4InNSzsVe44gytHLRkHLxNUXrcrHpuV2tDbnShtLGRX2tor5UdAZFa3LRqMtFQy8XhZXNuSkzpgXTkmnFpIRYUkIuKSGYVHUyFXOxn+cizwwymUwWk83kMLlMQyaPyWcKmEKmEVPEFDMl7arRwfLsYPFFWhHV1crFrpSLrylal4tNz+1qbciVNpQ2LuprFfWlojMoWpOL3bpc7OrlorCyOTdlxrRgWjKtmJQQS0rIJSUEk6pOpmIunua5yHOFTCaTxWQzOUwu05DJY/KZAqaQacQUMcVMSbtitq1dHm4rvkgrorRm3Do9KRdfU7QuF5ue29XakCttKG1c1Ncq6ktFZ1C0JhfrpuA6elNw0srm3JQZ04JpybRiUkIsKSGXlBBMqjqZirk4yHORB9+YTCaLyWZymFymIZPH5DMFTCHTiCliipmSdsUEVrs8glV8kVZEaU1idfpSLr6maF0uNj23q7UhV9pQ2rior1XUl4rOoGhNLtbNanX0ZrWklc25KTOmBdOSacWkhFhSQi4pIZhUdTIVc/Esz0Uez2IymSwmm8lhcpmGTB6TzxQwhUwjpogpZkraFSNQ7fIMVPFFWhGlNQrVOZVy8TVF63Kx6bldrQ250obSxkV9raK+VHQGRWtysW5YqqM3LCWtbM5NmTEtmJZMKyYlxJISckkJwaSqk6n4n1M+ecnFDk9HMZlMFpPN5DC5TEMmj8lnCphCphFTxBQzJZ2KyZp2ebSm+CKtiNIasOkMhFx8VdGaXGx8bldrQ660obRxUV+rqC8VnUHRmlysm77p6E3fSCubc1NmTAumJdOKSQmxpIRcUkIwqepkKuZiPmXz8NcmUC4imUwWk83kMLlMQyaPyWcKmEKmEVPEFDMlByrmYnmUpPgirYjSGijpCNk1eVXRulxsem5Xa0OutKG0cVFfq6gvFZ1B0ZpcrJs26ehNm0grm3NTZkwLpiXTikkJsaSEXFJCMKnqZCrm4g9//4bwF3AgmUwWk83kMLlMQyaPyWcKmEKmEVPEFDMlnYphl/J/52/caTx4YmhNuxjStMuritblYuNpF60NudKG0sZFfa2ivlR0BkXlXDTqpl0MvWkXaWVzbsqMacG0ZFoxKSGWlJBLSggmVZ1MxVzMp106PO3CZDJZTDaTw+QyDZk8Jp8pYAqZRkwRU8yUdCqmXdrlcZdO48kTQ2vcxZDGXV5VtC4XG4+7aG3IlTaUNi7qaxX1paIzKFqTi3XjLobeuIu0sjk3Zca0YFoyrZiUEEtKyCUlBJOqTqZiLubjLh0ed2EymSwmm8lhcpmGTB6TzxQwhUwjpogpZko6FeMu7fK8S6fx6InR0cpFad7lVUXrcrHxvIvWhlxpQ2njor5WUV8qOoOiNbnYqcvFjl4uSvMu3JQZ04JpybRiUkIsKSGXlBBMqjqZirmYz7t0eN6FyWSymGwmh8llGjJ5TD5TwBQyjZgippgp6VTMu5T/66PjTuPRE8PQykVp3uVVRetysfG8i9aGXGlDaeOivlZRXyo6g6I1uWjU5aKhl4vSvAs3Zca0YFoyrZiUEEtKyCUlBJOqTqZiLubzLh2ed2EymSwmm8lhcpmGTB6TzxQwhUwjpogpZko6FfMunfK8S6fx6InR1cpFad7lVUXrcrHxvIvWhlxpQ2njor5WUV8qOoOiNbnYrcvFrl4uSvMu3JQZ04JpybRiUkIsKSGXlBBMqjqZirmYz7t0eN6FyWSymGwmh8llGjJ5TD5TwBQyjZgippgp6VT9XU7leZdO49ETQ2vexZDmXV5VtC4XG8+7aG3IlTaUNi7qaxX1paIzKFqTi3XzLobevIu0sjk3Zca0YFoyrZiUEEtKyCUlBJOqTqZiLubzLh2ed2EymSwmm8lhcpmGTB6TzxQwhUwjpogpZko6FfMu5b8FaNxpPHpiaM27GNK8y6uK1uVi43kXrQ250obSxkV9raK+VHQGRWtysW7exdCbd5FWNuemzJgWTEumFZMSYkkJuaSEYFLVyVTMxXzepcPzLkwmk8VkMzlMLtOQyWPymQKmkGnEFDHFTEmnYt6lU5536TQePTG05l0Mad7lVUXrcrHxvIvWhlxpQ2njor5WUV8qOoOiNblYN+9i6M27SCubc1NmTAumJdOKSQmxpIRcUkIwqepkKuSikc+7GDzvwmQyWUw2k8PkMg2ZPCafKWAKmUZMEVPMlBgV8y6d8rxL8UVaEaU172JI8y6vKlqTi43P7WptyJU2lDYu6msV9aWiMyhak4t18y6G3ryLtLI5N2XGtGBaMq2YlBBLSsglJQSTqk6mYi7m8y77X2IuIplMFpPN5DC5TEMmj8lnCphCphFTxBQzJQcq5mJ53qX4Iq2I0pp3MaR5l1cVrcvFpud2tTbkShtKGxf1tYr6UtEZFK3Jxbp5F0Nv3kVa2ZybMmNaMC2ZVkxKiCUl5JISgklVJ1MxF/N5F4PnXZhMJovJZnKYXKYhk8fkMwVMIdOIKWKKmRKjYt6lU553MRqPnnS15l260rzLq4rW5WLjeRetDbnShtLGRX2tor5UdAZF5Vzs1s27dPXmXaSVzbkpM6YF05JpxaSEWFJCLikhmFR1MhVzMZ93MXjehclksphsJofJZRoyeUw+U8AUMo2YIqaYKTEq5l065XkXo/HoSVdr3qUrzbu8qmhdLjaed9HakCttKG1c1Ncq6ktFZ1C0Jhfr5l26evMu0srm3JQZ04JpybRiUkIsKSGXlBBMqjqZirmYz7sYPO/CZDJZTDaTw+QyDZk8Jp8pYAqZRkwRU8yUGBXzLp3yvIvRePSk29HKRWne5VVF63Kx8byL1oZcaUNp46K+VlFfKjqDojW52KnLxY5eLkrzLtyUGdOCacm0YlJCLCkhl5QQTKo6mYq5mM+7GDzvwmQyWUw2k8PkMg2ZPCafKWAKmUZMEVPMlBgV8y5Ged7FaDx60jW0clGad3lV0bpcbDzvorUhV9pQ2rior1XUl4rOoGhNLhp1uWjo5aI078JNmTEtmJZMKyYlxJISckkJwaSqk6mYi/m8i8HzLkwmk8VkMzlMLtOQyWPymQKmkGnEFDHFTIlRMe9ilOddjMajJ92uVi5K8y6vKlqXi43nXbQ25EobShsX9bWK+lLRGRStycVuXS529XJRmnfhpsyYFkxLphWTEmJJCbmkhGBS1clUzMV83sXgeRcmk8lispkcJpdpyOQx+UwBU8g0YoqYYqbEqJh3McrzLkbj0ZOu1rxLV5p3eVXRulxsPO+itSFX2lDauKivVdSXis6gaE0u1s27dPXmXaSVzbkpM6YF05JpxaSEWFJCLikhmFR1MhVzMZ93MXjehclksphsJofJZRoyeUw+U8AUMo2YIqaYKTEq5l2M8ryL0Xj0pKs179KV5l1eVbQuFxvPu2htyJU2lDYu6msV9aWiMyhak4t18y5dvXkXaWVzbsqMacG0ZFoxKSGWlJBLSggmVZ1MxVzM510MnndhMpksJpvJYXKZhkwek88UMIVMI6aIKWZKjIp5F6M872I0Hj3pas27dKV5l1cVrcvFxvMuWhtypQ2ljYv6WkV9qegMitbkYt28S1dv3kVa2ZybMmNaMC2ZVkxKiCUl5JISgklVJ1MhF7v5vEuX512YTCaLyWZymFymIZPH5DMFTCHTiCliipmSbsW8i1Gedym+SCuitOZdutK8y6uK1uRi43O7WhtypQ2ljYv6WkV9qegMitbkYt28S1dv3kVa2ZybMmNaMC2ZVkxKiCUl5JISgklVJ1MxF/N5l/0vMReRTCaLyWZymFymIZPH5DMFTCHTiCliipmSAxVzsTzvUnyRVkRpzbt0pXmXVxWty8Wm53a1NuRKG0obF/W1ivpS0RkUrcnFunmXrt68i7SyOTdlxrRgWjKtmJQQS0rIJSUEk6pOpmIu5vMuXZ53YTKZLCabyWFymYZMHpPPFDCFTCOmiClmSg501nu07dXF9moz3d3uX7O9+/Bu9yHaXqy3rYe2bt1trr6u/7lunW9v1t/3X7y/2t1/33/1btv6fn13ffW1tf66vm3ttufr763d5vbr+vLT/vd3m0/7r29bJ/sDW19v11+239+8O97tF/FQ4YfrhOcfmBZMS6YVkxLaVAl9qoRGVdWdWrxO8vmHLs8/MJlMFpPN5DC5TEMmj8lnCphCphFTxBQzzZkypgXTkmnFpITmUEJ3KKE9VHV/FLszfwq9y0+hM5lMFpPN5DC5TEMmj8lnCphCphFTxBQzJUxjpgnTlCllmjHNmTKmBdOSacWkhPZVQv8qoYFVdQcXr5/8aeUuP63MZDJZTDaTw+QyDZk8Jp8pYAqZRkwRU8yUHKjfhk9B0/tPu81dxaeWcd2Rk/Vu/dv+DwzrioMndQen69uvm13FkVPeS8o0Y5ozZUwLpiXTikkJl4cSrg8lXCCq+gopXp/5U7NdfmqWyWSymGwmh8llGjJ5TD5TwBQyjZgippgpOdBZny6ULKi8OA+HPTz79+WD0z45/Cn99PRNr/xTmOJLzw6vPOuVf6KCi0yZZkxzpoxpwbRkWjEpoe+V0PhK6HxV3frFCy9/LLPLj2UymUwWk83kMLlMQyaPyWcKmEKmEVPEFDMlB+ILz5tVXninP15N3suFNzh70+7n/zstX4TFw54vwnb5L8qZ8opTphnTnCljWjAtmVZMSrgIlHAVKOEyUNXXQfEqzB8C7PJDgEwmk8VkMzlMLtOQyWPymQKmkGnEFDHFTMmB+CoMksqrcPDj5RS+XIXt/uCNdBUWD3u5Cgc/3QtxxSnTjGnOlDEtmJZMKyYlXARKuAqUcBmo6uugeBXmj5x1+ZEzJpPJYrKZHCaXacjkMflMAVPINGKKmGKmhGnMNGGaMqVMM6Y5U8a0YFoyrZiU0L5K6F8lNLCq7uDC9dPLH03q8aNJTCaTxWQzOUwu05DJY/KZAqaQacQUMcVMCdOYacI0ZUqZZkxzpoxpwbRkWjEpoX2V0L9KaGBV3cHF6yd/hGX/S7x+kEwmi8lmcphcpiGTx+QzBUwh04gpYoqZEqYx04RpypQyzZjmTBnTgmnJtGJSQvsqoX+V0MCquoOL10/+qEOPH3VgMpksJpvJYXKZhkwek88UMIVMI6aIKWZKmMZME6YpU8o0Y5ozZUwLpiXTikkJ7auE/lVCA6vqDi5eP/kjED1+BILJZLKYbCaHyWUaMnlMPlPAFDKNmCKmmClhGjNNmKZMKdOMac6UMS2YlkwrJiW0rxL6VwkNrKo7uHj95A9p9PghDSaTyWKymRwml2nI5DH5TAFTyDRiiphipoRpzDRhmjKlTDOmOVPGtGBaMq2YlNC+SuhfJTSwqu7g4vWTP6TR44c0mEwmi8lmcphcpiGTx+QzBUwh04gpYoqZEqYx04RpypQyzZjmTBnTgmnJtGJSQvsqoX+V0MCquoOL10/+EEWPH6JgMpksJpvJYXKZhkwek88UMIVMI6aIKWZKmMZME6YpU8o0Y5ozZUwLpiXTikkJ7auE/lVCA6vqDi5eP/mzED1+FoLJZLKYbCaHyWUaMnlMPlPAFDKNmCKmmClhGjNNmKZMKdOMac6UMS2YlkwrJiW0rxL6VwkNrKo7uHj95E8x9PgpBiaTyWKymRwml2nI5DH5TAFTyDRiiphipoRpzDRhmjKlTDOmOVPGtGBaMq2YlNC+SuhfJTSwqu7g4vWTP3/Q4+cPmEwmi8lmcphcpiGTx+QzBUwh04gpYoqZEqYx04RpypQyzZjmTBnTgmnJtGJSQvsqoX+V0MCquoML108/f/6gz88fMJlMFpPN5DC5TEMmj8lnCphCphFTxBQzJUxjpgnTlCllmjHNmTKmBdOSacWkhPZVQv8qoYFVdQcXr5/8+YOHiRi6fpBMJovJZnKYXKYhk8fkMwVMIdOIKWKKmRKmMdOEacqUMs2Y5kwZ04JpybRiUkL7KqF/ldDAqrqDi9dP/vxBn58/YDKZLCabyWFymYZMHpPPFDCFTCOmiClmSpjGTBOmKVPKNGOaM2VMC6Yl04pJCe2rhP5VQgOr6g4uXj/58wd9fv6AyWSymGwmh8llGjJ5TD5TwBQyjZgippgpYRozTZimTCnTjGnOlDEtmJZMKyYltK8S+lcJDayqO7h4/eTPH/T5+QMmk8lispkcJpdpyOQx+UwBU8g0YoqYYqaEacw0YZoypUwzpjlTxrRgWjKtmJTQvkroXyU0sKru4OL1kz9/0OfnD5hMJovJZnKYXKYhk8fkMwVMIdOIKWKKmRKmMdOEacqUMs2Y5kwZ04JpybRiUkL7KqF/ldDAqrqDi9dP/vxBn58/YDKZLCabyWFymYZMHpPPFDCFTCOmiClmSpjGTBOmKVPKNGOaM2VMC6Yl04pJCe2rhP5VQgOr6g4uXj/58wd9fv6AyWSymGwmh8llGjJ5TD5TwBQyjZgippgpYRozTZimTCnTjGnOlDEtmJZMKyYltK8S+lcJDayqO7h4/eTPH/T5+QMmk8lispkcJpdpyOQx+UwBU8g0YoqYYqaEacw0YZoypUwzpjlTxrRgWjKtmJTQvkroXyU0sKru4OL1kz9/0OfnD5hMJovJZnKYXKYhk8fkMwVMIdOIKWKKmRKmMdOEacqUMs2Y5kwZ04JpybRiUkL7KqF/ldDAqrqDC9fPaf78wSk/f8BkMllMNpPD5DINmTwmnylgCplGTBFTzJQwjZkmTFOmlGnGNGfKmBZMS6YVkxLaVwn9q4QGVtUdXLx+8ucP9r/E6wfJZLKYbCaHyWUaMnlMPlPAFDKNmCKmmClhGjNNmKZMKdOMac6UMS2YlkwrJiW0rxL6VwkNrKo7uHj95M8fnPLzB0wmk8VkMzlMLtOQyWPymQKmkGnEFDHFTAnTmGnCNGVKmWZMc6aMacG0ZFoxKaF9ldC/SmhgVd3Bxesnf/7glJ8/YDKZLCabyWFymYZMHpPPFDCFTCOmiClmSpjGTBOmKVPKNGOaM2VMC6Yl04pJCe2rhP5VQgOr6g4uXj/58wen/PwBk8lkMdlMDpPLNGTymHymgClkGjFFTDFTwjRmmjBNmVKmGdOcKWNaMC2ZVkxKaF8l9K8SGlhVd3Dx+smfPzjl5w+YTCaLyWZymFymIZPH5DMFTCHTiCliipkSpjHThGnKlDLNmOZMGdOCacm0YlJC+yqhf5XQwKq6g4vXT/78wSk/f8BkMllMNpPD5DINmTwmnylgCplGTBFTzJQwjZkmTFOmlGnGNGfKmBZMS6YVkxLaVwn9q4QGVtUdXLx+8ucPTvn5AyaTyWKymRwml2nI5DH5TAFTyDRiiphipoRpzDRhmjKlTDOmOVPGtGBaMq2YlNC+SuhfJTSwqu7g4vWTP39wys8fMJlMFpPN5DC5TEMmj8lnCphCphFTxBQzJUxjpgnTlCllmjHNmTKmBdOSacWkhPZVQv8qoYFVdQcXr5/8+YNTfv6AyWSymGwmh8llGjJ5TD5TwBQyjZgippgpYRozTZimTCnTjGnOlDEtmJZMKyYltK8S+lcJDayqO7hw/Qzy5w8G/PwBk8lkMdlMDpPLNGTymHymgClkGjFFTDFTwjRmmjBNmVKmGdOcKWNaMC2ZVkxKaF8l9K8SGlhVd/DT9XN8922z2Vnr3frDu8vN7deNubm4uGt9vr6/2r+2/XBZvXy5dbv58vjXtr+ddY2j45/kY7vzNmx3KiTp7g+pOqL31uxXfd14G1ZW2BeoOr/de+tUnSfovQ2rvj7svfUq67b3G3j4+nH+vdh/F6+vzre77fXV+sK5vr1c73bbq6+tu/99PMRsPz668WVyf7Fp7f59s3l/tPnj5nZzd7c/4Kh1c7u9vt3u/v343T//44t3/v7o4Zv6ZX+i+4v1h/3hf/u6+8f7h78f6/Cl/bvzeDats3ZeztopnfVi94/Kkx5Xbqdml47uLo3KXTqv3GW3cpfOf3qXnu4ue5W79F65y37lLr3/9C5D3V2eVu4yfOUuB5W7DP/Tuxz395GjudGzlyUZP37jp5H6Zdz/tcmSbtZfN6P17dft1V3rYvNlH6Enbx5+enu7/frt5Te765vHOPh0vdtdXz7+8ttmfb65fXjB3r9cX++ef3P8dM7pZnd/09ovd3O1Wz+UfX90sb46v/u8vtnsD9ju0uvh5qlG+/D7bHu++/bw2/0pzm/Xvz98b/64vLi6e7s/9bfd7ubt8fHd52+by/Xdm+ubzdXevjzuZP/b26/H11++bD9vrOvP95f7msedk5P+8e3m4rH43bftzd1+U2+3+2/ZrXf+FJm/X99+f7ybfPh/UEsDBBQAAAAIALxdh13VzsZAXwEAAJQHAAAYAAAAeGwvZHJhd2luZ3MvZHJhd2luZzEueG1s7ZVNbsMgEIWvgjhA8U+aphZGqmK16qbNFRDGMZIBayCJe/tC7EXcbqIkyior5jHMA8afMD24CtCgO+NK3HrfF4Q40UrN3ZPtpQmZxoLmPkjYkhr4QZmt7kiWJEviepC8dq2UvhozmFFr5Fp23ZsRrQVGG7CaUWE7llIShxh/Nw1LjjJGFOyBpTklcYxiSk8RJaOHHDwSQ4lXq7B5kmAkfkqcJ6/LKAijW+B9q8Q7cC0ZNfuPE70JJxFf+w0gVZc4xciEyRKvWw4epbE6ZOcFYY78Nxka0CHDi2m3sXcFv6B7miuDT6wq7jnagbrASsR7BC9RHKPpUOJip8kAzjGwTaOErKzYaWn86AKy415Z41rVO4ygiF2Hz/rYaTK78akO8fwjik4Fz7gs1v0h60LQ8vRc0J4XL9l1oGVz0LIHaHcCLbsLaKsbgZZniytftHwOWv4A7U6g5bcEjcS/MfsFUEsDBBQAAAAIALxdh10xI5jLmgAAAP8BAAAjAAAAeGwvZHJhd2luZ3MvX3JlbHMvZHJhd2luZzEueG1sLnJlbHPFkUsKg0AQRK8y9AHSfiCLoK6ycRu8QDO2jsT5MNMBc/sYkoVCFtm5rCp4PKjqxjPJ5F0yU0hqsbNLNRiRcEFM2rCldPKB3boMPlqSNcYRA+k7jYxFlp0xbhnQVFum6p6B/yH6YZg0X71+WHbyA4zaUBRQHcWRpQZc5k/1XfLTSgTV9jXEts8BjxIpdiLFcSLlTqR8i+Du7+YFUEsDBBQAAAAIALxdh1139yKFjQAAAPMAAAAjAAAAeGwvd29ya3NoZWV0cy9fcmVscy9zaGVldDIueG1sLnJlbHONzzsKwzAQBNCriD2A106RIsiu0rgNvsAirz7E+iDJxLl93CQ4kCLlzMCDkTdeqLoYinWpiM0vofRga00XxKIseypNTBz2Rcfsqe4xG0yk7mQYT217xnw0YJBHU0zPxP+IUWun+BrV6jnUHzDOmR4uGBATZcO1B9yWd/lZu2Z3QYxzD3mcO8BB4tfH4QVQSwMEFAAAAAgAvF2HXcv9giPkAgAAiw0AABQAAAB4bC9jaGFydHMvY2hhcnQxLnhtbN1XW0/bMBT+K1mFxNOWwriIKkTqepmmjbWUau9ufJp6dezo2C3tfv18C6QgRKFFm+Ah6YnPzd/5jo9JshlBfVOSDKJVwYW6bMy0LltxrLIZFER9kiUIszKVWBBtRMxjiuSWibzg8XGzeRY7F400QbkQFGhHogBU0ZLwy0azEaeJ0msOXj62sjNIE800B/NaGVOWzdKEtCaSrofoM2mRV+RSECZsCNIqd/XinAzRvihMR0M0buO7T+6h0zGCiMZSEx79ZJywaIzraLDQ0VJFY4I5aGujnSV6e/P0243tzuUSkJN1Da044FJyqdsIJE04E9DxmOUG5NJk6vWVJoISpA5kMP4ZXdU8SaSANdnGUxpHME2TaXo4MKGXDG6jm+/daIhQEiSaSXH44fo0iY1OXCm7TFXYORe7IhvdXjY+G7HpMFaSM9pnnDsB80mHV0n3zk8uPCYP1EpUukvULMBgl4IaFzZvl2pBcG5BUetiIrlXzRhmHBxe7E/g5LkTw+7uwuyDPlvuZndE3xTHuAIyI4aBYlE8T6CD4cFZyzxOjjyRKqPYuTDBtvVzbf1cP/bjXKhCSj2rt45rgs1OOHrQCUcv6oTR23fC8Rad0D/53D/tPV9Ban5t1whCCqjzfj8c/O/5NLJ+Ri/jE1l9o4E77mtd9mq1A9ok1F49tlEZMUq5ZSIDoV06fr1g4oqsfLRKiQIHDbVEyGoow0Tljr/vYHTegLofl3P4+MygrMZiQX5LHLNsfmVYtMllA+VTSxlKpdqrjbLxCR9Mpwr0ZjFDBc23h4XcupIFCZFOvY1ZCdefEGP7SrvtfkVGLcfUvvv16ROn1+2dd892mRmbeb8Hxtbuea++1ZkTp1/oyOfTkRTseqTkAjP4wcQcaDDYC89d5MDkuHahhBwErd53hJu4Ufk49UrdOvjF1EDwdW2WUqbKL5yIuWoHPzkpfSf5I/Htr1Z99/cvrlamSfqdi9e3yf2/X+lfUEsDBBQAAAAIALxdh10yhCR+HgMAAFURAAAUAAAAeGwvY2hhcnRzL2NoYXJ0Mi54bWzdWNFO2zAU/ZWsQmJ72BI6oFCFSF1LJ8RYI9Juz258m3p17Mh2Id2P7X1fNsdOIAUxCqUClYdYjq+Pj8+9x3Hx4ykSKspQDE6eUiZPGlOlsrbryngKKZKfeAZMj0y4SJHSXZG4WKBrwpKUuk3PO3QNRCPwBZ8zDLjLBQMhnStETxpeww18qRYUbL9Z9M2EwFdEUdBNrqeSeBr4qD3meBEKy6SNnsElRYQVS6B2ti6KAQlF0WCYXIZCw7o3r8xDBSGIGaRjxBLEnGjGhZOBcKL5WIF03g9/njt//zjDs5FpzsMPBYIyOMKi6afdvFvowK9AULSoaeeWKmWUq44AFPiUMOhaBRMteaZ523ipEMNIYCM5aHyC8xoSF1hTu+0X60klLmES+JNgd6CXviJw7UTnPScUkCGBFOFs91104Ls6xq2CDVNZ6kDZujo717osjjzPM4pLTgnuE0pNRyTjLi1J945bLe+wYbOwFJYJqXpITksZiqEyjLKCt6GaIp0p3cpFOubUhsZExBSMXuR3WaEt0y13d7PMSxTTirtZX9GN6uhWQsZIVyCbp48X0E64c9jWj/09W0jVJNdA6MVWxYkKnOg+joGQKedqWreOMcGyE/buOGHvSU4Yvg0neM2j/W5rW5zw8G427YQ1dXxNJwwLnOE6TmjecULzSU4YvQ0ntLqfO6e9bXHCw7vZtBPW1PE1nTAqcEZPcwLKz3B5/pu39b4Nq12yNKFOfn+OjJEOSgoPEWDK0LHjKWEXKLerVUEYKCioEUF5yMs7MjXO24LLcASSOEOxcAZz5czg4yOX3epqm6JfXAxJPLvQVWQlYZwZC2opHxqKBZeyky+ljY7pYDKRoJaTWWZQv7ubyJUzmaLq2GwelMSWqmrlPJvNfhUEFxUmX/LM/L/DT3unrd5at75l3ttQr98JReTZv8j0SdNPlWOZdDmGYtyRfC5i+EbYDHA54UXq26xcVrBb+zEICTBctTelNjYf9/vUq/AC4AeRA0YXtXswJjL7QhGbyU6Jk6DMOsgehZv/BPbN32t8ArU9+t3j5xvk9h8pwT9QSwMEFAAAAAgAvF2HXeGqVh+uAgAAagsAABQAAAB4bC9jaGFydHMvY2hhcnQzLnhtbN1WbW/aMBD+Kxmq1E+baUuBojQSJc00bV0prbbPJj7Aw7Gjs6Hh38+xw1vptpa1qjY+OLF999zdw+NzwnRC0dzmNIWgyITU57WJMXmHEJ1OIKP6g8pB2p2RwowaO8UxYUjvuRxnghzX603iIGpRiGomGbCeQgmogzkV57V6jUShNgsBfn5czp1DFBpuBNhHYV15OolC2hkqtuijz6RD98glo1yWIWgn/1sUB9LH8sFgNOijhSWrJTeYaEANfY92COY6uKM4BhPkgMHtbGhAl/bGeaH3taMvlZRVqzmgoIsNpkjFSS6U6SLQKBxS7Hm67FvM0RunSpTmY0t5bvOuFsVMG0BgjnOwITkrNsAVMsCNeZmCNjiAURSOosNrm82cw31w+zkO+gg5tXVxJQ/f3TROQ2KNyNLaZa8rJrQSnCVciJcgXON42BNVliftizhp1zzvqzClmZAvEmwTcity/bLVOKs/FjlHbWKqJ97ObVVmQpYMOVJSav8vOcv+TO1B/6DR7JRj21O89CIOwwZ5KtCNA7rZBXIYxOlhWxRHD0Rx9CxRDN5IFN1WchI/+te8uiiap0mj+U+JYuCABr8VxZjm3zkzVfJtRy0tPrFKFDtzz/26L9mcusWui06psPyWCuMgjcvI72dcXtHCoayMGAgwsNGcaNFX1R3iWl1Gfyi84+n0iuLUr0slwW1x+autFJXW3WIrdTEU16ORto16q6CqDLv2sJonl2PfNnv5M4v7iJxZe9DrU/Tair6ML1vx/oomD/P+H270r1xQvvfFbQ9YkpnAZ9JTDMr9QKsZpvCFyymwyuFF9OwiV4ol628GAWOQbPlcSW3o+v1u6kvzEuAb19dSLDYuBMZ1fiGonOpuhWMbhj8x/vy/fstP3O8tWr49HknvbP8Dsv66jn4CUEsDBBQAAAAIALxdh10gic1H+QcAAL5nAAANAAAAeGwvc3R5bGVzLnhtbN1dbW+jRhD+KxZX9UubM7AYQy+OdH5BqtRWJ919qFT1Awk4QQLjYnJ17td3F4jZjXfOGxiipYkuBoZ55pnZ2WFZ8N71oXxK488PcVxOjlm6OyyMh7Lc/zKdHu4e4iw8vM/38Y5KtnmRhSXdLe6nh30Rh9GBKWXp1DZNd5qFyc64ud49ZkFWHiZ3+eOuXBjO6dCk/vg1WhiW6xiTGm6VR/HCeKI/V1l2FUXGVHr+TDz/rx+uHNv6O4qoElVj6oCiKyq++/ndO/PHfx7z8sNP9QegNxf1fqoU35vmh6vTFvvDtKeNyzfX23zXek5coz5C8cMsnnwN04WxCtPktkiY2jbMkvSpPmyzA3d5mheTksacGrTYkcO3WmzVe6w5Gpws2eVFZby28B07tw1Ga6K4v10YpmkFtk/mvB3bUYNMIEh3Obc9U6Buvp/15Glu5o4vgtrorg/D00KHtBVdf0UTef09d2eB46K2kG871HvkFjoHVc341zT6EJnUm+dsaVtLF5nnOWj/eJ6nEkI8z0AHqHR+//QMLJv43XxHK29orfGa0OEnTd/KO0T7Smj27S6SMtnXcwnkAMV8gLo7QInsG0sJZN9YSiD7Oi4btaEPsJS7D06teBWb6oON35M0PY3faUvVR26u92FZxsUuoDuVUnXwTDRptr887ekA/r4Inyy7saKicMjTJGIm71c89yAI1kHF/RYSTDnMntY2ZmAHG4m1VoBojbowX7ty3xoBrjX6I7fWCBCtfZwHZG1KrLUCTN/WG9f7KPPtJEC0tl6vXWmWtAJM3zarjyupbycBbpb4m5U8SxoBpjWy2WxkWdIKpNaqD1qxbvMiiot2zsEzno/dXKfxtqT6RXL/wD7LfM/M5GWZZ3QjSsL7fBdWBe1Zg9ecVNNCCyOLo+QxM15UVOIt14FX0WMnV+jKGvRcidH+CJWnyhjV2RhmO0TrBca0pw8YlOrEUFaqT5eYxsLpFAgs45fj147lVTsAp9GxA1xEUIgZh6HaAS6a7RAtHOoYTFRShlPqlfcqOJ0CgWWcj1/5UM3nCxib+TpY+Vz0BLYXNM7z7YJClW2iaxc0FFunK8rl9GrvdFXLAqfRuVNzGKqd+qLZDr7iUMdgotIfOKU+nfHcASzjCsXsNAmifBFqNbpfQloM5UvIJbMdfMWhjsFEqfq2Sr1K/5kDWMYv+93OPKlmG6fROds4DNVsu2i2g6841DGYqDQ4p9Qn284d6Gu82aB3rndxmn5mMH9u2yk3CnXccs/hTfYUfnfapPe8zWYNU+8wQzxajc3B+l4n3Mk++ZqXy0fqwq7aZ+8LxJ+KeJscq/3j9kRAAd3GR7dg9HC/T58+psn9Lovr0CobvLkOn/UmD3mRfKPW2JwpSz9j8jUuyuSO7d/RE+LCmCS7qDHBWuK4hfnaI+NLWr6E52sNwveZ3znjf4tw/yU+KnGG8tnGzmcBnaCgey26K8R7mAQZNuDWKxh2iLiF06AO0CWdN+2SfLxf0T+h2My6h6Z51azGn7X4zgv80aWji5Iufos+F7KRaBwSywLquM7taHEXH280pGdABdeZNFhhHZQu47bws+ErbI+QEK4dTaDy6dfPedb2WOo1T9oZC+nmZeqGtjsW2go9Haejg3UEZ3A8B+rIfIQB9wYNuD9ovK2RZLhIGmf4B8LPceYzuJiPYoLA4u5YfSEgnsZJAg7idSYNDuL1Zg2N4vVmDQ3j9WbtQ9VJO9bCLAPP29GbNxDtt2CNMXVERhl0gLXmKc6xdkZOWvP84DqlDQ7Q9O2UQE2xTL2jDvTKEdF2xsMaSPE3oY2c4/bYHtrORsaXcLOA7KZhaMZIaW1DQ26dWZsQaZyHkzaXe8Kdqj2SoIikcR4IczER7oNtdxwxEUnjTBzZ3BVYuM1mxWAMQRFJ40wYEwIVQq0v8GBNwYkKCI/+EEDs/Ojv34jw6MERuyn6hL0IjzNjD/Yn9KYV4Xu8bsJ31/HcJvOVl0Csh3lSjDwN5EHstXs6rxJze5irHXLMbeiNCFu7lwuUgq7vbScXdJC9P8aYE31fT+RjDs3GEe0eIctLoqN3SQRqiqN3TZF3SkfvTglktaN3VjtcgoCjK+3SmmcNvYSiX1rzrKFRlX55zbEm1miqtdL4exjWGJfIZnXVCyNwnd9rgweD+g5MhKjDY/BRJjt524cRncMO8tf5G2Vw1IeZccaPOjgO17nGvO27kDicyQyq5trNYTljYT1tvs3MfWVa+ML06eiELYS4MP5gy5anLYvJ7WOSlsmu2XtIItpzmrnI9nvTFD46boVl2yNmvd86p8/rNHZaG225DObSFfRagXxttIp4Z/bc0hx92Hddka8v+9Mawv3Yd1xzT429wHhtrWfrJce4xmB/aVKW4W0ai0lPkziKt+FjWn45CRdGu/17tSqBfzrrE+uuzVnt9m9sQQPLPdGhttg15RhHq2aX8hNcr3+YwktJu4DkuQTSqWVyCZNBdiAGkE6tBdn5P/njgf7UMoibJ5V4oI4H6tRaMsmq+oXsyHV8+iP31PcJcV0ooquVlMEKipvrsn9yNIgb04DsMEuvizXc2nCGfD8PoDb9XoZAnsKZCHkKx5pJ5HFjGr4vb23IDtOAWgHKHWZfbofllFyHENaqEDeoB8MS34ckLBflOeq6QHRc9itvH6iXEOL7cgmTyRkQAklYb4QlEAPGAZIQUl0OX1yPps/XqWn7P/bc/AdQSwMEFAAAAAgAvF2HXZeKuxzAAAAAEwIAAAsAAABfcmVscy8ucmVsc52SuW7DMAxAf8XQnjAH0CGIM2XxFgT5AVaiD9gSBYpFnb+v2qVxkAsZeT08EtweaUDtOKS2i6kY/RBSaVrVuAFItiWPac6RQq7ULB41h9JARNtjQ7BaLD5ALhlmt71kFqdzpFeIXNedpT3bL09Bb4CvOkxxQmlISzMO8M3SfzL38ww1ReVKI5VbGnjT5f524EnRoSJYFppFydOiHaV/Hcf2kNPpr2MitHpb6PlxaFQKjtxjJYxxYrT+NYLJD+x+AFBLAwQUAAAACAC8XYddwWeiR4cBAABHAwAADwAAAHhsL3dvcmtib29rLnhtbLVSwW7bMAz9FVco0FvtuF2BBXEuC7YWG9ZgCXotFJuuiUiiQTFJ16+fJNeYu2HDLjtJ71F4fHzi4kS83xHts2drnK9UJ9LP89zXHVjtL6kHFyotsdUSID/lvmfQje8AxJq8LIqb3Gp0arkYtdacTwEJ1ILkAhmJB4ST/1mPMDuixx0alO+VSncDKrPo0OILNJUqVOY7Ot0S4ws50WZTMxlTqdlQeAAWrH+jN9HkVu98YkTvvulgpFI3RRBskb2kF0lfB49HCI8HdBD6iEaAV1rgE9OhR/cUZcIU+WSMlMN4DiHO+V9ipLbFGlZUHyw4GXJkMNGg8x32XmVOW6jU5vMqWzP0mlMt27Ku98BxwtDyrhmmlWBzkh3PMRT4rkmG/5+5+yPwMf7gLy4n7sq/uCtTnGOGDbTooPkalN+i12aPz8bZyzWjk8ctioFgw1D89rFXoZYXf8jr4ux8Vs7PZ1eLfKK8fINC16BWrzmLR4q2vH43ex+W5WDMh8Dduy+km3EPxh1e/gBQSwMEFAAAAAgAvF2HXY33LFq0AAAAiQIAABoAAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc8WSTQqDMBBGrxJygI7a0kVRV924LV4g6PiD0YTMlOrta3WhgS66ka7CNyHvezCJH6gVt2agprUkxl4PlMiG2d4AqGiwV3QyFof5pjKuVzxHV4NVRadqhCgIruD2DJnGe6bIJ4u/EE1VtQXeTfHsceAvYHgZ11GDyFLkytXIiYRRb2OC5QhPM1mKrEyky8pQwr+FIk8oOlCIeNJIm82avfrzgfU8v8WtfYnr0N/J5eMA3s9L31BLAwQUAAAACAC8XYdda/c6M18BAAArBwAAEwAAAFtDb250ZW50X1R5cGVzXS54bWzFlctOwzAQRX8lyhY1LkVigdpuKFvogh8w9qSx6pc87uvvGSdNJVCbUFLBJo7jmXvGd5xk+n7wgNneaIuzvIrRPzGGogLDsXAeLK2ULhgeaRpWzHOx5itgk/H4kQlnI9g4ikkjn08XUPKNjtnLnh6jcnaWB9CYZ89NYGLNcu69VoJHWmdbK79RRkdCQZl1DFbK4x0F5OwsIa1cBlzO23bmnSnMlaUSIJ3YGEopKH8R+E7ZVQK8bSEEJSFb8hBfuSE5ttcM40EDFt019rPQB+ASK4BodNGItpZcIEdqITTX+8H8WqYLSJHL4DzSkQhwPa7tecoeeRKCEFX3Fk9Ekh68P0jHQoL8IZvs3bmwrvuBrB6Ge/y1xyf9njqEMykb25tb19HqX2nH5J/skM0bie3NcDuOQn1tqGiKzXAzZrI/CV7BHu7779kPf8xOZ+LDufWtv65pLAxXtuWz+h85/wRQSwECFAMUAAAACAC8XYddRsdNSJUAAADNAAAAEAAAAAAAAAAAAAAAgAEAAAAAZG9jUHJvcHMvYXBwLnhtbFBLAQIUAxQAAAAIALxdh12axQhu7wAAACsCAAARAAAAAAAAAAAAAACAAcMAAABkb2NQcm9wcy9jb3JlLnhtbFBLAQIUAxQAAAAIALxdh12ZXJwjEAYAAJwnAAATAAAAAAAAAAAAAACAAeEBAAB4bC90aGVtZS90aGVtZTEueG1sUEsBAhQDFAAAAAgAvF2HXepjTSohHwAA88AAABgAAAAAAAAAAAAAAICBIggAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbFBLAQIUAxQAAAAIALxdh13FkAV8awEAAJ4CAAAYAAAAAAAAAAAAAACAAXknAAB4bC9jb21tZW50cy9jb21tZW50MS54bWxQSwECFAMUAAAACAC8XYddeUuj20MCAABnCgAAIAAAAAAAAAAAAAAAgAEaKQAAeGwvZHJhd2luZ3MvY29tbWVudHNEcmF3aW5nMS52bWxQSwECFAMUAAAACAC8XYdd8yTIq6gAAACVAQAAIwAAAAAAAAAAAAAAgAGbKwAAeGwvd29ya3NoZWV0cy9fcmVscy9zaGVldDEueG1sLnJlbHNQSwECFAMUAAAACAC8XYddGwD+1TokAABnVwEAGAAAAAAAAAAAAAAAgIGELAAAeGwvd29ya3NoZWV0cy9zaGVldDIueG1sUEsBAhQDFAAAAAgAvF2HXdXOxkBfAQAAlAcAABgAAAAAAAAAAAAAAIAB9FAAAHhsL2RyYXdpbmdzL2RyYXdpbmcxLnhtbFBLAQIUAxQAAAAIALxdh10xI5jLmgAAAP8BAAAjAAAAAAAAAAAAAACAAYlSAAB4bC9kcmF3aW5ncy9fcmVscy9kcmF3aW5nMS54bWwucmVsc1BLAQIUAxQAAAAIALxdh1139yKFjQAAAPMAAAAjAAAAAAAAAAAAAACAAWRTAAB4bC93b3Jrc2hlZXRzL19yZWxzL3NoZWV0Mi54bWwucmVsc1BLAQIUAxQAAAAIALxdh13L/YIj5AIAAIsNAAAUAAAAAAAAAAAAAACAATJUAAB4bC9jaGFydHMvY2hhcnQxLnhtbFBLAQIUAxQAAAAIALxdh10yhCR+HgMAAFURAAAUAAAAAAAAAAAAAACAAUhXAAB4bC9jaGFydHMvY2hhcnQyLnhtbFBLAQIUAxQAAAAIALxdh13hqlYfrgIAAGoLAAAUAAAAAAAAAAAAAACAAZhaAAB4bC9jaGFydHMvY2hhcnQzLnhtbFBLAQIUAxQAAAAIALxdh10gic1H+QcAAL5nAAANAAAAAAAAAAAAAACAAXhdAAB4bC9zdHlsZXMueG1sUEsBAhQDFAAAAAgAvF2HXZeKuxzAAAAAEwIAAAsAAAAAAAAAAAAAAIABnGUAAF9yZWxzLy5yZWxzUEsBAhQDFAAAAAgAvF2HXcFnokeHAQAARwMAAA8AAAAAAAAAAAAAAIABhWYAAHhsL3dvcmtib29rLnhtbFBLAQIUAxQAAAAIALxdh12N9yxatAAAAIkCAAAaAAAAAAAAAAAAAACAATloAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUAxQAAAAIALxdh11r9zozXwEAACsHAAATAAAAAAAAAAAAAACAASVpAABbQ29udGVudF9UeXBlc10ueG1sUEsFBgAAAAATABMAFwUAALVqAAAAAA==';
 </script>
 <script>
-/* ---------- SKB Tracker ---------- */
+/* ---------- SKB Tracker (direct score input) ---------- */
 function skbDefault() {
   return {
-    date: '2027-02-15', jabatan: '', pg: 300, target: 400,
-    scoring: { n: 100, b: 5, s: 0, k: 0 },
+    v: 2, date: '2027-02-15', jabatan: '', pg: 300, target: 400, max: 500,
     rows: [
-      ['2026-10-05', 'Latihan SKB Teknis — Paket 1', 58, 32, 10, 'Regulasi masih lemah'],
-      ['2026-10-26', 'TO SKB Komunitas Analis', 64, 30, 6, ''],
-      ['2026-11-16', 'Bimbel SKB Prima — TO #2', 71, 25, 4, 'Naik di studi kasus'],
-      ['2026-12-07', 'Simulasi CAT SKB Mandiri', 76, 21, 3, '']
-    ].map(([date, src, b, s, k, note], i) => ({ id: 'skb' + i, date, src, b, s, k, note }))
+      ['2026-10-05', 'Latihan SKB Teknis — Paket 1', 290, null, 'Regulasi masih lemah'],
+      ['2026-10-26', 'TO SKB Komunitas Analis', 320, null, ''],
+      ['2026-11-16', 'Bimbel SKB Prima — TO #2', 355, null, 'Naik di studi kasus'],
+      ['2026-12-07', 'Simulasi CAT SKB Mandiri', 380, null, '']
+    ].map(([date, src, nilai, extra, note], i) => ({ id: 'skb' + i, date, src, nilai, extra, total: null, note }))
   };
 }
+function skbMigrate(k, d) {
+  if (k.v === 2 || !Array.isArray(k.rows)) return { ...d, ...k, v: 2, rows: Array.isArray(k.rows) ? k.rows : d.rows };
+  const R = { n: 100, b: 5, s: 0, k: 0, ...(k.scoring || {}) };
+  const rows = k.rows.map(r => ({ id: r.id || uid(), date: r.date, src: r.src || '', nilai: hasNum(r.nilai) ? +r.nilai : (+r.b || 0) * R.b + (+r.s || 0) * R.s + (+r.k || 0) * R.k, extra: null, total: null, note: r.note || '' }));
+  const { scoring, ...rest } = k;
+  return { ...d, ...rest, v: 2, max: hasNum(k.max) ? +k.max : Math.max(d.max, R.n * Math.max(R.b, 0)), rows };
+}
 const skbJabatan = () => S.skb.jabatan || S.profile.formasi || '';
-const skbMax = () => ptsMax(S.skb.scoring);
+const skbMax = () => S.skb.max;
 const skbDays = () => Math.max(0, daysBetween(todayStr(), S.skb.date || todayStr()));
 const skbSorted = () => [...S.skb.rows].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 function skbCalc(r) {
-  const R = S.skb.scoring, b = +r.b || 0, s = +r.s || 0, k = +r.k || 0, tot = b + s + k;
-  const nilai = b * R.b + s * R.s + k * R.k, acc = tot ? b / tot * 100 : 0;
-  const lvl = nilai >= S.skb.target ? 'target' : nilai >= S.skb.pg ? 'pg' : 'low';
-  return { b, s, k, tot, nilai, acc, lvl, cls: lvl === 'target' ? 'pg-ok' : lvl === 'pg' ? 'pg-near' : 'pg-low', status: lvl === 'target' ? 'Target tercapai 🎉' : lvl === 'pg' ? 'Lolos ambang, kejar target' : 'Belum memenuhi, ayo tingkatkan lagi :)' };
+  const nilai = hasNum(r.nilai) ? +r.nilai : 0, extra = hasNum(r.extra) ? +r.extra : null, sum = nilai + (extra || 0);
+  const manual = hasNum(r.total), total = manual ? +r.total : sum, pctMax = skbMax() ? total / skbMax() * 100 : 0;
+  const lvl = total >= S.skb.target ? 'target' : total >= S.skb.pg ? 'pg' : 'low';
+  return { nilai, extra, sum, total, manual, pctMax, lvl, cls: lvl === 'target' ? 'pg-ok' : lvl === 'pg' ? 'pg-near' : 'pg-low', status: lvl === 'target' ? 'Target tercapai 🎉' : lvl === 'pg' ? 'Lolos ambang, kejar target' : 'Belum memenuhi, ayo tingkatkan lagi :)' };
 }
 function skbStats() {
-  const a = skbSorted().map(skbCalc).map(c => c.nilai);
+  const a = skbSorted().map(r => skbCalc(r).total);
   return { n: a.length, max: a.length ? Math.max(...a) : 0, min: a.length ? Math.min(...a) : 0, avg: a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0, last: a.length ? a[a.length - 1] : null };
 }
 function renderSkbTracker() {
-  const K = S.skb, R = K.scoring, rows = skbSorted(), st = skbStats();
-  const pnum = (k, label, min, max) => `<label class="flex flex-col gap-1 min-w-0"><span class="text-[.68rem] font-bold muted">${label}</span><input type="number" class="input !py-1.5 text-center" min="${min}" max="${max}" step="${k === 'n' ? 1 : 0.25}" value="${R[k]}" data-change="skbRule" data-k="${k}" aria-label="SKB ${label}"></label>`;
+  const K = S.skb, rows = skbSorted(), st = skbStats();
   return `
   <div class="grid lg:grid-cols-5 gap-4 mb-4">
     <div class="card p-4 lg:col-span-2 skd-count">
@@ -2415,45 +2419,44 @@ function renderSkbTracker() {
       <div class="flex flex-wrap items-center gap-2 mt-3"><label class="text-sm font-semibold" for="skbDate">Tanggal SKB</label><input id="skbDate" type="date" class="input !w-44" value="${esc(K.date)}" data-change="skbDate"></div>
       ${daysBetween(todayStr(), K.date) < 0 ? '<p class="text-xs mt-2" style="color:var(--warn)">Tanggal sudah lewat — perbarui jadwalnya.</p>' : ''}
     </div>
-    <div class="card p-4 lg:col-span-3 flex flex-col gap-3">
-      <div class="grid sm:grid-cols-3 gap-2">
-        <div class="sm:col-span-3"><label class="lbl" for="skbJab">Nama Jabatan / Formasi</label><input id="skbJab" class="input" maxlength="80" value="${esc(skbJabatan())}" placeholder="mis. Analis Kebijakan Ahli Pertama" data-change="skbField" data-k="jabatan"></div>
+    <div class="card p-4 lg:col-span-3">
+      <div class="grid grid-cols-3 gap-2">
+        <div class="col-span-3"><label class="lbl" for="skbJab">Nama Jabatan / Formasi</label><input id="skbJab" class="input" maxlength="80" value="${esc(skbJabatan())}" placeholder="mis. Analis Kebijakan Ahli Pertama" data-change="skbField" data-k="jabatan"></div>
         <div><label class="lbl" for="skbPg">Passing grade</label><input id="skbPg" type="number" min="0" max="${skbMax()}" class="input" value="${K.pg}" data-change="skbField" data-k="pg"></div>
-        <div><label class="lbl" for="skbTgt">Target skor SKB</label><input id="skbTgt" type="number" min="0" max="${skbMax()}" class="input" value="${K.target}" data-change="skbField" data-k="target"></div>
-        <div class="flex items-end"><span class="tag t-plain w-full justify-center !py-2">Maks ${fmtN(skbMax())}</span></div>
+        <div><label class="lbl" for="skbTgt">Target</label><input id="skbTgt" type="number" min="0" max="${skbMax()}" class="input" value="${K.target}" data-change="skbField" data-k="target"></div>
+        <div><label class="lbl" for="skbMaxIn">Nilai maks</label><input id="skbMaxIn" type="number" min="1" max="5000" class="input" value="${K.max}" data-change="skbField" data-k="max"></div>
       </div>
-      <div><div class="text-[.7rem] font-extrabold muted tracking-wide mb-1.5">⚙️ SISTEM POIN SKB</div><div class="grid grid-cols-4 gap-1.5">${pnum('n', 'Soal', 1, 500)}${pnum('b', 'Benar', -10, 20)}${pnum('s', 'Salah', -10, 20)}${pnum('k', 'Kosong', -10, 20)}</div></div>
     </div>
   </div>
   ${kpiStrip(skbMax(), st, 'SKB')}
-  <form data-submit="skbAdd" class="card p-4 mb-4">
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><b>➕ Catat Try Out / Latihan SKB</b><span class="text-xs muted">Salah/Kosong kosong = dihitung otomatis dari ${R.n} soal</span></div>
+  <form data-submit="skbAdd" class="card p-4 mb-4" id="skbForm">
+    <div class="mb-3"><b>➕ Catat Try Out / Simulasi SKB</b></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
-      <div><label class="lbl">Tanggal</label><input name="date" type="date" class="input" value="${todayStr()}" required></div>
-      <div class="md:col-span-3"><label class="lbl">Sumber / Lokasi TO</label><input name="src" class="input" maxlength="80" placeholder="mis. Bimbel SKB — TO #3" required></div>
-      <div><label class="lbl">Benar</label><input name="b" type="number" min="0" max="${R.n}" class="input" required></div>
-      <div><label class="lbl">Salah</label><input name="s" type="number" min="0" max="${R.n}" class="input" placeholder="auto"></div>
-      <div><label class="lbl">Kosong</label><input name="k" type="number" min="0" max="${R.n}" class="input" placeholder="0"></div>
-      <div><label class="lbl">Catatan</label><input name="note" class="input" maxlength="80" placeholder="opsional"></div>
-      <div class="col-span-2 md:col-span-4 flex justify-end"><button class="btn btn-primary">${ic('plus', 16)} Simpan SKB</button></div>
+      <div><label class="lbl" for="skbInDate">Tanggal</label><input id="skbInDate" name="date" type="date" class="input" value="${todayStr()}" required></div>
+      <div class="md:col-span-3"><label class="lbl" for="skbInSrc">Sumber / Lokasi TO</label><input id="skbInSrc" name="src" class="input" maxlength="80" placeholder="mis. Bimbel SKB — TO #3" required></div>
+      <div><label class="lbl" for="skbInNilai">Nilai SKB <span class="muted font-semibold">(0–${fmtN(skbMax())})</span></label><input id="skbInNilai" name="nilai" type="number" min="0" max="${skbMax()}" step="any" class="input" required data-input="skbLive" placeholder="PG ${K.pg}"></div>
+      <div><label class="lbl" for="skbInExtra">Nilai tambahan</label><input id="skbInExtra" name="extra" type="number" step="any" class="input" data-input="skbLive" placeholder="opsional"></div>
+      ${totalField('skbTotIn', 'Total SKB', skbMax(), 'skb')}
+      <div><label class="lbl" for="skbInNote">Catatan</label><input id="skbInNote" name="note" class="input" maxlength="80" placeholder="opsional"></div>
+      <div class="col-span-2 md:col-span-4 flex flex-wrap items-center justify-between gap-2"><span id="skbLiveTag" class="text-sm font-semibold muted"></span><button class="btn btn-primary">${ic('plus', 16)} Simpan SKB</button></div>
     </div>
   </form>
   <div class="card p-0 overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-3"><b>Riwayat SKB · ${rows.length} sesi${skbJabatan() ? ` <span class="muted font-semibold text-sm">· ${esc(skbJabatan())}</span>` : ''}</b><button class="btn btn-sm" data-act="skbCsv">${ic('download', 15)} CSV</button></div>
-    <div class="scroll-x skd-wrap"><table class="skd-table" style="min-width:980px">
-      <thead><tr><th class="h-coral">No</th><th class="h-coral">Tanggal</th><th class="h-coral text-left">Sumber / Lokasi TO</th><th class="h-sky">Benar</th><th class="h-sky">Salah</th><th class="h-sky">Kosong</th><th class="h-lav">Nilai SKB</th><th class="h-lav">Akurasi</th><th class="h-sage text-left">Status</th><th class="h-butter text-left">Catatan</th><th class="h-butter"><span class="sr-only">Aksi</span></th></tr></thead>
+    <div class="scroll-x skd-wrap"><table class="skd-table" style="min-width:940px">
+      <thead><tr><th class="h-coral">No</th><th class="h-coral">Tanggal</th><th class="h-coral text-left">Sumber / Lokasi TO</th><th class="h-sky">Nilai SKB</th><th class="h-sky">Tambahan</th><th class="h-lav">Total SKB<br><span class="font-semibold opacity-80">maks ${fmtN(skbMax())}</span></th><th class="h-lav">% Maks</th><th class="h-sage text-left">Status</th><th class="h-butter text-left">Catatan</th><th class="h-butter"><span class="sr-only">Aksi</span></th></tr></thead>
       <tbody>${rows.length ? rows.map((r, i) => { const c = skbCalc(r); return `<tr>
         <td>${i + 1}</td><td class="whitespace-nowrap">${idDateLong(r.date)}</td><td class="text-left skd-src">${esc(r.src)}</td>
-        <td>${fmtN(c.b)}</td><td>${fmtN(c.s)}</td><td>${fmtN(c.k)}</td><td class="nv ${c.cls}">${fmtN(c.nilai)}</td><td>${idNum(c.acc, 1)}%</td>
+        <td>${fmtN(c.nilai)}</td><td>${c.extra === null ? '–' : fmtN(c.extra)}</td><td class="nv ${c.cls}" ${c.manual ? `title="Total diinput manual (jumlah ${fmtN(c.sum)})"` : ''}>${fmtN(c.total)}${c.manual ? '<sup class="ml-0.5">✎</sup>' : ''}</td><td>${idNum(c.pctMax, 1)}%</td>
         <td class="text-left st ${c.cls}">${c.status}</td><td class="text-left muted" style="min-width:9rem">${esc(r.note || '')}</td>
-        <td><button class="btn btn-sm btn-ghost" data-act="skbDel" data-id="${r.id}" aria-label="Hapus baris ${i + 1}">${ic('trash', 15)}</button></td></tr>`; }).join('') : '<tr><td colspan="11" class="muted p-6">Belum ada data.</td></tr>'}</tbody>
+        <td><button class="btn btn-sm btn-ghost" data-act="skbDel" data-id="${r.id}" aria-label="Hapus baris ${i + 1}">${ic('trash', 15)}</button></td></tr>`; }).join('') : '<tr><td colspan="10" class="muted p-6">Belum ada data.</td></tr>'}</tbody>
     </table></div>
-    <div class="flex flex-wrap gap-3 p-4 pt-3 text-xs muted"><span><i class="lg pg-ok"></i>≥ target</span><span><i class="lg pg-near"></i>≥ passing grade</span><span><i class="lg pg-low"></i>di bawah passing grade</span></div>
+    <div class="flex flex-wrap gap-3 p-4 pt-3 text-xs muted"><span><i class="lg pg-ok"></i>≥ target</span><span><i class="lg pg-near"></i>≥ passing grade</span><span><i class="lg pg-low"></i>di bawah passing grade</span><span>✎ total manual</span></div>
   </div>`;
 }
 function renderSkbOverview() {
   const st = skbStats(), T = S.skb.target, diff = st.avg - T;
-  const kpi = (label, val, extra = '') => `<div class="card kpi"><div class="text-xs font-semibold muted">${label}</div><div class="v">${val}</div>${extra}</div>`;
+  const kpi = (label, val) => `<div class="card kpi"><div class="text-xs font-semibold muted">${label}</div><div class="v">${val}</div></div>`;
   return `
   <div class="flex flex-wrap items-center gap-2 mb-2"><span class="tag t-tiu">⏳ H-${idNum(skbDays())} Menuju SKB</span>${skbJabatan() ? `<span class="tag t-skb">${esc(skbJabatan())}</span>` : ''}<span class="tag t-tkp">${skbSorted().filter(r => skbCalc(r).lvl === 'target').length}/${st.n} sesi capai target</span></div>
   ${kpiStrip(skbMax(), st, 'SKB')}
@@ -2463,19 +2466,19 @@ function renderSkbOverview() {
     ${kpi('RATA-RATA', idNum(st.avg, 2))}
     ${kpi('SELISIH KE TARGET', `<span class="tag ${st.n && diff >= 0 ? 'pg-ok' : 'pg-low'} !text-lg">${diff >= 0 ? '+' : ''}${idNum(diff, 2)}</span>`)}
   </div>
-  <div class="card p-4"><b>Progres Nilai SKB vs Target</b><div class="chart-box mt-2" style="height:17rem"><canvas id="skbC1" role="img" aria-label="Grafik progres nilai SKB"></canvas></div></div>`;
+  <div class="card p-4"><b>Progres Total SKB vs Target</b><div class="chart-box mt-2" style="height:17rem"><canvas id="skbC1" role="img" aria-label="Grafik progres total SKB"></canvas></div></div>`;
 }
 function skbCharts() {
   const rows = skbSorted().map(r => ({ r, c: skbCalc(r) }));
   mkChart('skbC1', { type: 'line', data: { labels: rows.map((x, i) => `SKB ${i + 1}`), datasets: [
-    { label: 'Nilai SKB', data: rows.map(x => x.c.nilai), borderColor: '#7C3AED', backgroundColor: 'rgba(167,139,250,.18)', fill: true, tension: .3, pointRadius: 5, pointBackgroundColor: rows.map(x => x.c.lvl === 'target' ? '#10B981' : '#7C3AED') },
+    { label: 'Total SKB', data: rows.map(x => x.c.total), borderColor: '#7C3AED', backgroundColor: 'rgba(167,139,250,.18)', fill: true, tension: .3, pointRadius: 5, pointBackgroundColor: rows.map(x => x.c.lvl === 'target' ? '#10B981' : '#7C3AED') },
     { label: `Target (${S.skb.target})`, data: rows.map(() => S.skb.target), borderColor: '#F43F5E', borderDash: [6, 5], pointRadius: 0, borderWidth: 2 },
     { label: `Passing grade (${S.skb.pg})`, data: rows.map(() => S.skb.pg), borderColor: '#10B981', borderDash: [2, 4], pointRadius: 0, borderWidth: 2 }] },
-    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { title: it => { const x = rows[it[0].dataIndex]; return x ? `${it[0].label} · ${idDateLong(x.r.date)}` : ''; }, afterTitle: it => { const x = rows[it[0].dataIndex]; return x ? `Akurasi ${idNum(x.c.acc, 1)}%` : ''; } } } }, scales: { y: { beginAtZero: true, suggestedMax: skbMax(), ticks: { callback: v => idNum(v) }, grid: { color: cssv('--line2') } }, x: { grid: { display: false } } } } });
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { title: it => { const x = rows[it[0].dataIndex]; return x ? `${it[0].label} · ${idDateLong(x.r.date)}` : ''; }, afterTitle: it => { const x = rows[it[0].dataIndex]; return x ? `${idNum(x.c.pctMax, 1)}% dari maks` : ''; } } } }, scales: { y: { beginAtZero: true, suggestedMax: skbMax(), ticks: { callback: v => idNum(v) }, grid: { color: cssv('--line2') } }, x: { grid: { display: false } } } } });
 }
 function skbDownloadCsv() {
-  const head = ['No', 'Tanggal', 'Sumber / Lokasi TO', 'Jabatan / Formasi', 'Benar', 'Salah', 'Kosong', 'Nilai SKB', 'Akurasi (%)', 'Status', 'Catatan'];
-  const lines = skbSorted().map((r, i) => { const c = skbCalc(r); return [i + 1, idDateLong(r.date), r.src, skbJabatan(), c.b, c.s, c.k, fmtN(c.nilai), idNum(c.acc, 1), c.status.replace(' 🎉', ''), r.note || '']; });
+  const head = ['No', 'Tanggal', 'Sumber / Lokasi TO', 'Jabatan / Formasi', 'Nilai SKB', 'Nilai Tambahan', 'Total SKB', 'Total Manual', '% dari Maks', 'Status', 'Catatan'];
+  const lines = skbSorted().map((r, i) => { const c = skbCalc(r); return [i + 1, idDateLong(r.date), r.src, skbJabatan(), fmtN(c.nilai), c.extra === null ? '' : fmtN(c.extra), fmtN(c.total), c.manual ? 'Ya' : 'Tidak', idNum(c.pctMax, 1), c.status.replace(' 🎉', ''), r.note || '']; });
   downloadCsv(`skb-tracker-${todayStr()}.csv`, head, lines);
 }
 const SKB_ACT = {
@@ -2487,29 +2490,25 @@ const SKB_CHANGE = {
   skbField: el => {
     const k = el.dataset.k;
     if (k === 'jabatan') { S.skb.jabatan = el.value.trim().slice(0, 80); save(); return; }
-    const v = Math.round(+el.value); if (el.value === '' || !(v >= 0)) { el.value = S.skb[k]; return; }
-    if (S.skb[k] === v) return; S.skb[k] = v; save(); setTimeout(render, 0); toast(k === 'pg' ? 'Passing grade SKB diperbarui.' : 'Target SKB diperbarui.', 'gold');
-  },
-  skbRule: el => {
-    const k = el.dataset.k, v = +el.value, R = S.skb.scoring;
-    if (el.value === '' || isNaN(v) || (k === 'n' ? !(Number.isInteger(v) && v >= 1 && v <= 500) : !(v >= -10 && v <= 20))) { toast(k === 'n' ? 'Jumlah soal 1–500.' : 'Poin antara -10 dan 20.'); el.value = R[k]; return; }
-    if (R[k] === v) return; R[k] = v; save(); setTimeout(render, 0); toast('Sistem poin SKB diperbarui — nilai dihitung ulang.', 'gold');
+    const v = Math.round(+el.value), ok = k === 'max' ? v >= 1 && v <= 5000 : v >= 0;
+    if (el.value === '' || !ok) { el.value = S.skb[k]; return; }
+    if (S.skb[k] === v) return; S.skb[k] = v; save(); setTimeout(render, 0);
+    toast(k === 'pg' ? 'Passing grade SKB diperbarui.' : k === 'max' ? 'Nilai maks SKB diperbarui.' : 'Target SKB diperbarui.', 'gold');
   }
 };
 function skbSubmit(f, fd) {
-  const R = S.skb.scoring, g = k => fd.get(k) === '' || fd.get(k) === null ? null : Math.round(+fd.get(k));
-  const b = g('b'); let s = g('s'), k = g('k');
-  if (b === null || b < 0) { toast('Isi jumlah benar.'); return; }
-  if (s === null && k === null) { s = Math.max(0, R.n - b); k = 0; }
-  else if (s === null) s = Math.max(0, R.n - b - k);
-  else if (k === null) k = Math.max(0, R.n - b - s);
-  if (s < 0 || k < 0 || b + s + k > R.n) { toast(`Benar + salah + kosong maksimal ${R.n} soal.`); return; }
-  if (b + s + k === 0) { toast('Jumlah soal tidak boleh 0.'); return; }
-  const row = { id: uid(), date: fd.get('date'), src: (fd.get('src') || '').trim(), b, s, k, note: (fd.get('note') || '').trim().slice(0, 80) };
+  const num = k => hasNum(fd.get(k)) ? Math.round(+fd.get(k) * 100) / 100 : null;
+  const nilai = num('nilai'), extra = num('extra');
+  if (nilai === null || nilai < 0 || nilai > skbMax()) { toast(`Nilai SKB harus 0–${fmtN(skbMax())}.`); return; }
+  const row = { id: uid(), date: fd.get('date'), src: (fd.get('src') || '').trim(), nilai, extra, total: null, note: (fd.get('note') || '').trim().slice(0, 80) };
+  if (fd.get('totMan')) {
+    const t = num('total'); if (t === null || t < 0) { toast('Isi Total SKB yang valid.'); return; }
+    if (t !== nilai + (extra || 0)) row.total = t;
+  }
   S.skb.rows.push(row); const c = skbCalc(row), hit = c.lvl === 'target';
   reward({ xp: hit ? 25 : 15, points: hit ? 8 : 5, happiness: hit ? 8 : 4 }); FISH_FLASH = { expr: hit ? 'happy' : c.lvl === 'pg' ? 'mischievous' : 'serious', until: Date.now() + 6000 };
   save(); render();
-  toast(hit ? `🎉 Nilai SKB ${fmtN(c.nilai)} — target tercapai! +25 XP untuk ${S.fish.name}` : `Nilai SKB ${fmtN(c.nilai)} · akurasi ${idNum(c.acc, 1)}% — ${c.lvl === 'pg' ? 'lolos ambang, kejar target!' : 'ayo tingkatkan lagi :)'}`, hit ? 'good' : 'gold');
+  toast(hit ? `🎉 Total SKB ${fmtN(c.total)} — target tercapai! +25 XP untuk ${S.fish.name}` : `Total SKB ${fmtN(c.total)} — ${c.lvl === 'pg' ? 'lolos ambang, kejar target!' : 'ayo tingkatkan lagi :)'}`, hit ? 'good' : 'gold');
   if (hit) confetti(70);
 }
 </script>
@@ -2854,6 +2853,7 @@ const INPUT = {
   qfSearch: el => { UI.qFilter.q = el.value; if (UI.bankTab === 'bank') renderQList(); else { renderPractice(); refocus(el.id); } hydrateIcons(); },
   lfSearch: el => { UI.logFilter.q = el.value; destroyCharts(); renderAnalytics(); refocus(el.id); }
 };
+Object.assign(INPUT, SKD_INPUT);
 function refocus(id) { const i = document.getElementById(id); if (i) { i.focus(); const l = i.value.length; try { i.setSelectionRange(l, l); } catch (e) { } } }
 
 document.addEventListener('click', e => {
