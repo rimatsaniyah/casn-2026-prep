@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="app-version" content="2026.12.08">
+<meta name="app-version" content="2026.12.17">
 <title>CASN 2026 Prep — Belajar Ceria & Konsisten</title>
 <meta name="description" content="Aplikasi persiapan CASN 2026 (CPNS/PPPK): PDF reader + anotasi + ekstraksi soal otomatis, bank soal, analitik, flashcard spaced repetition, Pomodoro, jadwal, mini games, dan ikan peliharaan belajar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -159,6 +159,19 @@
   /* mobile */
 
 
+
+  /* try out summary */
+  .dtag{display:inline-flex;align-items:center;gap:.2rem;font-weight:800;font-size:.74rem;padding:.12rem .5rem;border-radius:999px;white-space:nowrap}
+  .dtag.up{background:#D1FAE5;color:#047857} .dtag.down{background:#FEE2E2;color:#B91C1C} .dtag.same{background:var(--bg2);color:var(--mute);border:1px solid var(--line2)}
+  html.dark .dtag.up{background:rgba(16,185,129,.2);color:#6EE7B7} html.dark .dtag.down{background:rgba(239,68,68,.18);color:#FCA5A5}
+  .to-total{font-size:clamp(2.6rem,9vw,3.6rem);line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .subcard{border:1px solid var(--line);border-radius:1.1rem;padding:.9rem;background:var(--card);display:flex;flex-direction:column;gap:.45rem;min-width:0}
+  .subcard.pass{border-color:#6EE7B7;background:linear-gradient(160deg,rgba(209,250,229,.55),var(--card) 60%)}
+  html.dark .subcard.pass{border-color:#0F766E;background:linear-gradient(160deg,rgba(16,185,129,.12),var(--card) 60%)}
+  .pgbar{position:relative;height:.55rem;border-radius:999px;background:var(--bg2);overflow:visible}
+  .pgbar>span{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+  .pgbar>i{position:absolute;top:-.2rem;bottom:-.2rem;width:2px;background:var(--ink);opacity:.55;border-radius:2px}
+  .cmp{border:1px solid var(--line2);border-radius:1rem;padding:.7rem .8rem;background:var(--card);min-width:0}
   /* floating mobile dock */
   .dock{display:none}
   .dock-sheet{display:none}
@@ -483,7 +496,7 @@ function sampleData() {
     v: 1,
     profile: { target: 'CPNS', readiness: 'Started but inconsistent', dailyTime: '2–3h', methods: ['Practice Questions & Review', 'Flashcards & Quizzes', 'Visual / Mind Map'], onboarded: false, name: '', motto: '', instansi: '', formasi: '', photo: '', avatarColor: '#F59E0B' },
     settings: { theme: 'light', scale: 'M', examDate: addDays(t, 26), sound: true, autoExtract: true, view: 'dashboard' },
-    questions, tryout: null, tryoutHistory: [sampleTryoutResult(questions)],
+    questions, tryout: null, tryoutHistory: [sampleTryoutResult(questions, -12, [1, 3, 6, 8, 10], [5, 11], 1), sampleTryoutResult(questions, -6, [3, 8, 10], [5], 2), sampleTryoutResult(questions, -2, [3, 8], [5], 3)],
     sources: ['Latihan Mandiri', 'Bimbel Contoh A', 'Kanal Belajar B', 'Tryout Nasional (contoh)', 'Ekstraksi PDF', 'Mini Game'],
     logs, flashcards, syllabus, tracker, schedule, reminders, todos,
     goal: { focus: 90, questions: 20 }, goalCelebrated: '', skd: skdDefault(),
@@ -493,11 +506,12 @@ function sampleData() {
     pdfs: {}, milestones: ['solved100', 'solved250', 'pomo10'], journal: [], welcomed: false
   };
 }
-function sampleTryoutResult(qs) {
+function sampleTryoutResult(qs, daysAgo = -2, wrong = [3, 8], empty = [5], n = 1) {
   const pick = [0, 1, 2, 8, 9, 10, 12, 14, 16, 17, 19, 22].map(i => qs[i]).filter(Boolean);
-  const items = pick.map((q, i) => { const chosen = i === 5 ? null : (i === 3 || i === 8) ? LETTERS.find(k => k !== q.answer) : q.answer; return { qid: q.id, chosen, ok: chosen === q.answer, flagged: i === 8 }; });
+  const items = pick.map((q, i) => { const chosen = empty.includes(i) ? null : wrong.includes(i) ? LETTERS.find(k => k !== q.answer) : q.answer; return { qid: q.id, chosen, ok: chosen === q.answer, flagged: i === 8 }; });
   const by = key => { const m = {}; items.forEach((it, i) => { const k = pick[i][key]; m[k] = m[k] || { total: 0, correct: 0, answered: 0 }; m[k].total++; if (it.chosen) m[k].answered++; if (it.ok) m[k].correct++; }); return m; };
-  return { id: uid(), name: 'Try Out · Paket Campuran (contoh)', date: addDays(todayStr(), -2), mode: 'sim', auto: false, total: items.length, answered: items.filter(i => i.chosen).length, correct: items.filter(i => i.ok).length, flagged: 1, secs: 1460, duration: 1800, byType: by('type'), byDiff: by('difficulty'), items, xp: 37, points: 10 };
+  const correct = items.filter(i => i.ok).length;
+  return { id: uid(), name: `Try Out · Paket Campuran #${n} (contoh)`, date: addDays(todayStr(), daysAgo), mode: 'sim', auto: false, total: items.length, answered: items.filter(i => i.chosen).length, correct, flagged: 1, secs: 1700 - n * 120, duration: 1800, byType: by('type'), byDiff: by('difficulty'), items, xp: 10 + correct * 3, points: 5 + Math.round(correct / 2) };
 }
 function presetBlocks(start) {
   const plan = [[30, 'Materi baru (pelajari topik hari ini)', 'Materi Baru'], [30, 'Mind map / catatan Cornell', 'Mind Map'], [30, 'Active recall & flashcard', 'Active Recall'], [45, 'Latihan soal', 'Latihan Soal'], [30, 'Review kesalahan (error analysis)', 'Review Kesalahan'], [15, 'Review materi sebelumnya', 'Review']];
@@ -1843,6 +1857,7 @@ function submitTryout(auto) {
   if (auto) { toast('Waktu habis — jawaban dikumpulkan otomatis.', 'gold'); chime(); }
   if (items.length && pct(correct, items.length) >= 80) confetti(60);
   go('tryout');
+  if (items.length) showToSummaryModal(res);
 }
 
 VIEWS.tryout = () => { if (S.tryout) return renderTryoutActive(); if (UI.toResult) return renderTryoutResult(); renderTryoutSetup(); };
@@ -1959,21 +1974,97 @@ function renderTryoutResult() {
   const brk = (m, order, tagFn) => order.filter(k => m && m[k]).map(k => { const g = m[k], p = pct(g.correct, g.total); return `<div class="text-sm"><div class="flex flex-wrap justify-between gap-2">${tagFn(k)}<span class="muted">${g.correct}/${g.total} benar · ${g.total - g.answered} kosong · <b style="color:var(--ink)">${p}%</b></span></div><div class="bar mt-1.5"><span style="width:${p}%;background:${PALETTE[k] || 'var(--amber)'}"></span></div></div>`; }).join('') || '<p class="muted text-sm">-</p>';
   const stat = (l, v, col = '') => `<div class="p-3 rounded-xl" style="background:var(--card);border:1px solid var(--line2)"><div class="text-[.7rem] font-bold muted uppercase tracking-wide">${l}</div><div class="text-xl font-extrabold" style="${col}">${v}</div></div>`;
   $('#view').innerHTML = `<div class="fade-in flex flex-col gap-4">
-  ${sectionTitle('Hasil Try Out', `${esc(r.name)} · ${fmtDate(r.date)} · ${r.mode === 'sim' ? 'Timed Simulation' : 'Practice'}`, `<div class="flex flex-wrap gap-2"><button class="btn btn-primary" data-act="toNew">${ic('plus', 16)} Try Out baru</button><button class="btn" data-act="go" data-view="bank" data-tab="analytics">${ic('chart', 16)} Analitik</button></div>`)}
-  <div class="card p-4 sm:p-5 grid md:grid-cols-[auto_minmax(0,1fr)] gap-5 items-center" style="background:linear-gradient(120deg,var(--soft),var(--card) 70%)">
-    <div class="relative w-36 h-36 mx-auto"><svg viewBox="0 0 120 120" class="w-full h-full -rotate-90" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke-width="12" class="ring-bg"/><circle cx="60" cy="60" r="52" fill="none" stroke-width="12" stroke-linecap="round" class="ring-fg" stroke-dasharray="${L}" stroke-dashoffset="${L * (1 - a / 100)}"/></svg><div class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-3xl font-extrabold">${a}%</span><span class="text-xs muted font-semibold">akurasi</span></div></div>
-    <div class="min-w-0">
-      <h2 class="text-xl sm:text-2xl font-extrabold">${a >= 80 ? 'Luar biasa, siap tempur!' : a >= 60 ? 'Bagus — tinggal poles area lemah!' : 'Tetap semangat — ini peta belajarmu berikutnya!'}</h2>
-      ${r.auto ? '<p class="text-sm mt-1" style="color:var(--warn)">Waktu habis — jawaban dikumpulkan otomatis.</p>' : ''}
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3">${stat('Nilai', `${r.correct * 5} / ${r.total * 5}`)}${stat('Benar', r.correct, 'color:var(--good)')}${stat('Salah', wrongN, 'color:var(--warn)')}${stat('Kosong', empty)}${stat('Ragu-ragu', r.flagged)}${stat('Waktu', `${fmtClock(r.secs)} <span class="text-xs muted font-semibold">/ ${fmtClock(r.duration)}</span>`)}</div>
-      
-      <div class="flex items-center gap-3 mt-3 text-sm">${fishSVG(S.fish.species, a >= 60 ? 'happy' : 'sad', 64)}<span><b>${esc(S.fish.name)}</b> mendapat <b class="ink-amber">+${r.xp || 0} XP</b> & <b class="ink-amber">+${r.points || 0} poin</b>. Total soal dikerjakan kini <b>${totalSolved()}</b>.</span></div>
-    </div></div>
-  <div class="grid md:grid-cols-2 gap-4 [&>*]:min-w-0"><div class="card p-4 flex flex-col gap-3"><b>Per kategori</b>${brk(r.byType, TYPES, typeTag)}</div><div class="card p-4 flex flex-col gap-3"><b>Per tingkat kesulitan</b>${brk(r.byDiff, DIFFS, diffTag)}</div></div>
-  ${wrongN + empty ? `<div class="flex flex-wrap gap-2"><button class="btn btn-primary" data-act="toRetryWrong">${ic('target', 16)} Latih ulang ${wrongN + empty} soal salah/kosong</button><button class="btn" data-act="toWrongCards">${ic('cards', 16)} Salah → Flashcard</button></div>` : ''}
-  <div class="card p-4"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><b>Pembahasan per soal</b><div class="frow">${pills(['Semua', 'Benar', 'Salah', 'Kosong', 'Ragu'], f, 'toRev')}</div></div>
+  ${sectionTitle('Hasil Try Out', `${esc(r.name)} · ${fmtDate(r.date)} · ${r.mode === 'sim' ? 'Simulasi' : 'Practice'}`, `<button class="btn btn-primary" data-act="toNew">${ic('plus', 16)} Try Out baru</button>`)}
+  ${(() => { const C = toContext(r), sc = C.sc, tg = S.skd.target.total, pgT = S.skd.pg.total; return `
+  <div class="card p-4 sm:p-5 grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-5" style="background:linear-gradient(120deg,var(--soft),var(--card) 70%)">
+    <div class="min-w-0 flex flex-col gap-2">
+      <div class="flex flex-wrap items-center gap-2"><span class="text-xs font-bold muted uppercase tracking-wide">Total Nilai</span>${sc.full ? (sc.pass ? '<span class="gdone-badge">✓ Lolos passing grade</span>' : '<span class="tag t-susah">Belum lolos passing grade</span>') : '<span class="tag t-plain">Subtes belum lengkap</span>'}${C.record ? '<span class="dtag up">🏆 Rekor baru</span>' : ''}</div>
+      <div class="to-total ${sc.pass ? 'ink-good' : ''}">${sc.total}<span class="text-xl muted font-bold"> / ${sc.max}</span></div>
+      <div class="flex flex-wrap items-center gap-1.5 text-sm">${C.ps ? `${deltaTag(C.dPrev, ' poin')}<span class="muted">${deltaWord(C.dPrev)} dibanding TO sebelumnya (${C.ps.total})</span>` : '<span class="dtag same">Try Out pertama</span>'}</div>
+      <div class="mt-1"><div class="flex justify-between text-xs font-bold"><span>Menuju target ${tg}</span><span>${sc.total >= tg ? '<span class="ink-good">Target tercapai ✓</span>' : `kurang ${tg - sc.total} poin`}</span></div>
+        <div class="pgbar mt-1.5"><span style="width:${Math.min(100, pct(sc.total, Math.max(tg, sc.total)))}%;background:${sc.total >= tg ? '#10B981' : 'var(--gold)'}"></span><i style="left:${Math.min(100, pct(pgT, Math.max(tg, sc.total)))}%" title="Passing grade ${pgT}"></i></div>
+        <div class="text-[.68rem] muted mt-1">Garis = passing grade ${pgT}</div></div>
+      ${r.auto ? '<p class="text-sm" style="color:var(--warn)">Waktu habis — dikumpulkan otomatis.</p>' : ''}
+      <div class="flex items-center gap-2 text-sm mt-1">${fishSVG(S.fish.species, a >= 60 ? 'happy' : 'sad', 58)}<span><b>${esc(S.fish.name)}</b> <b class="ink-amber">+${r.xp || 0} XP</b> · <b class="ink-amber">+${r.points || 0} poin</b></span></div>
+    </div>
+    <div class="grid grid-cols-3 gap-2 content-start">${stat('Akurasi', a + '%')}${stat('Benar', r.correct, 'color:var(--good)')}${stat('Salah', wrongN, 'color:var(--warn)')}${stat('Kosong', empty)}${stat('Ragu-ragu', r.flagged)}${stat('Waktu', `${fmtClock(r.secs)}`)}</div>
+  </div>
+  <div class="grid sm:grid-cols-3 gap-3">${sc.subs.map(x => { const pv = C.ps && C.ps.subs.find(y => y.t === x.t); return x.has ? `<div class="subcard ${x.pass ? 'pass' : ''}">
+      <div class="flex items-center justify-between gap-2">${typeTag(x.t)}${x.pass ? '<span class="dtag up">Lolos ✓</span>' : `<span class="dtag down">Kurang ${x.pg - x.score}</span>`}</div>
+      <div class="flex items-end justify-between gap-2"><div class="text-3xl font-extrabold">${x.score}<span class="text-sm muted font-bold"> / ${x.hi}</span></div>${pv && pv.has ? deltaTag(x.score - pv.score) : ''}</div>
+      <div class="pgbar"><span style="width:${pct(x.score, x.hi)}%;background:${x.pass ? '#10B981' : PALETTE[x.t]}"></span><i style="left:${pct(x.pg, x.hi)}%"></i></div>
+      <div class="text-xs muted flex flex-wrap justify-between gap-1"><span>${x.g.correct}/${x.g.total} benar · ${x.acc}%</span><span>PG ${x.pg} · Target ${x.target}</span></div>
+    </div>` : `<div class="subcard opacity-70">${typeTag(x.t)}<div class="text-sm muted">Tidak diujikan di TO ini</div></div>`; }).join('')}</div>
+  <div class="card p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><b>Progres antar Try Out</b><span class="text-xs muted">${C.idx + 1} sesi</span></div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+      <div class="cmp"><div class="text-[.68rem] font-bold muted uppercase">TO sebelumnya</div><div class="flex items-center justify-between gap-1"><b class="text-lg">${C.ps ? C.ps.total : '—'}</b>${C.ps ? deltaTag(C.dPrev) : ''}</div></div>
+      <div class="cmp"><div class="text-[.68rem] font-bold muted uppercase">Terbaik</div><div class="flex items-center justify-between gap-1"><b class="text-lg">${C.best}</b>${sc.total === C.best ? '<span class="dtag up">Ini!</span>' : deltaTag(sc.total - C.best)}</div></div>
+      <div class="cmp"><div class="text-[.68rem] font-bold muted uppercase">Rata-rata</div><div class="flex items-center justify-between gap-1"><b class="text-lg">${C.avg.toLocaleString('id-ID', { maximumFractionDigits: 1 })}</b>${deltaTag(sc.total - C.avg)}</div></div>
+      <div class="cmp"><div class="text-[.68rem] font-bold muted uppercase">Target</div><div class="flex items-center justify-between gap-1"><b class="text-lg">${tg}</b>${deltaTag(sc.total - tg)}</div></div>
+    </div>
+    <div class="chart-box" style="height:15rem"><canvas id="toTrend" role="img" aria-label="Grafik tren nilai try out"></canvas></div>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    ${wrongN ? `<button class="btn" data-act="toRevGo" data-v="Salah">${ic('x', 15)} Bahas ${wrongN} salah</button>` : ''}${r.flagged ? `<button class="btn" data-act="toRevGo" data-v="Ragu">${ic('note', 15)} ${r.flagged} ragu-ragu</button>` : ''}${empty ? `<button class="btn" data-act="toRevGo" data-v="Kosong">${empty} kosong</button>` : ''}
+    ${wrongN + empty ? `<button class="btn" data-act="toWrongCards">${ic('cards', 15)} Salah → Flashcard</button><button class="btn btn-primary" data-act="toRetryWrong">${ic('target', 15)} Latih ulang ${wrongN + empty} soal</button>` : ''}
+  </div>`; })()}
+  <div class="grid md:grid-cols-2 gap-4 [&>*]:min-w-0"><div class="card p-4 flex flex-col gap-3"><b>Per tingkat kesulitan</b>${brk(r.byDiff, DIFFS, diffTag)}</div><div class="card p-4 flex flex-col gap-3"><b>Per kategori</b>${brk(r.byType, TYPES, typeTag)}</div></div>
+  <div class="card p-4" id="toReview"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><b>Pembahasan per soal</b><div class="frow">${pills(['Semua', 'Benar', 'Salah', 'Kosong', 'Ragu'], f, 'toRev')}</div></div>
     <div class="flex flex-col gap-2">${list.map(it => { const q = it.q, ch = q.options.find(o => o.k === it.chosen), key = q.options.find(o => o.k === q.answer); return `<details class="rounded-xl border p-3" style="border-color:${it.ok ? '#10B981' : it.chosen ? '#EF4444' : 'var(--line2)'}"><summary class="cursor-pointer flex flex-wrap items-center gap-1.5 text-sm min-h-[44px]"><b>${it.n}.</b>${typeTag(q.type)}${diffTag(q.difficulty)}<span class="tag ${it.ok ? 't-tkp' : it.chosen ? 't-susah' : 't-plain'}">${it.ok ? 'Benar' : it.chosen ? 'Salah' : 'Kosong'}</span>${it.flagged ? '<span class="tag t-skb">Ragu</span>' : ''}<span class="basis-full" style="overflow-wrap:anywhere">${esc(q.text.length > 140 ? q.text.slice(0, 138) + '…' : q.text)}</span></summary>
       <div class="mt-2 text-sm flex flex-col gap-1.5"><p style="overflow-wrap:anywhere">${esc(q.text)}</p><p>Jawabanmu: <b>${it.chosen ? esc(it.chosen + '. ' + (ch?.t || '')) : '— (kosong)'}</b></p><p style="color:var(--good)">Kunci: <b>${esc(q.answer + '. ' + (key?.t || ''))}</b></p>${q.explanation ? `<p class="muted">${esc(q.explanation)}</p>` : ''}</div></details>`; }).join('') || '<p class="muted text-sm">Tidak ada soal pada filter ini.</p>'}</div></div></div>`;
+  toTrendChart(r);
+}
+
+/* ---------- score summary helpers (SKD scale) ---------- */
+const SKD_SCALE = { TWK: [0, 150, 'twk'], TIU: [0, 175, 'tiu'], TKP: [45, 225, 'tkp'] };
+function toScore(r) {
+  const pg = S.skd.pg, tg = S.skd.target;
+  const subs = Object.keys(SKD_SCALE).map(t => {
+    const g = r && r.byType && r.byType[t], [lo, hi, k] = SKD_SCALE[t];
+    if (!g || !g.total) return { t, has: false, lo, hi, pg: pg[k], target: tg[k] };
+    const acc = g.correct / g.total, score = Math.round(lo + (hi - lo) * acc);
+    return { t, has: true, g, lo, hi, acc: Math.round(acc * 100), score, pg: pg[k], target: tg[k], pass: score >= pg[k] };
+  });
+  const present = subs.filter(x => x.has), total = present.reduce((a, x) => a + x.score, 0);
+  const full = present.length === 3;
+  return { subs, total, full, max: present.reduce((a, x) => a + x.hi, 0), pass: full && present.every(x => x.pass) && total >= pg.total };
+}
+function deltaTag(d, unit = '') {
+  if (d === null || d === undefined || isNaN(d)) return '';
+  const v = Math.round(d * 10) / 10;
+  if (v > 0) return `<span class="dtag up">↑ +${v}${unit}</span>`;
+  if (v < 0) return `<span class="dtag down">↓ ${v}${unit}</span>`;
+  return `<span class="dtag same">= Tetap</span>`;
+}
+const deltaWord = d => d > 0 ? 'Naik' : d < 0 ? 'Turun' : 'Tetap';
+function toContext(r) {
+  const H = S.tryoutHistory, idx = H.findIndex(h => h.id === r.id), prev = idx > 0 ? H[idx - 1] : null;
+  const sc = toScore(r), ps = prev ? toScore(prev) : null, upto = H.slice(0, idx + 1).map(h => toScore(h).total);
+  const before = upto.slice(0, -1), best = Math.max(...upto), avg = upto.reduce((a, b) => a + b, 0) / upto.length;
+  return { H, idx, prev, sc, ps, best, avg, record: before.length > 0 && sc.total > Math.max(...before), dPrev: ps ? sc.total - ps.total : null };
+}
+function showToSummaryModal(r) {
+  const { sc, ps, dPrev, record } = toContext(r), tgt = S.skd.target.total, wrongN = r.total - r.correct;
+  openModal('Try Out selesai! 🎯', `<div class="flex flex-col gap-4">
+    <div class="text-center"><div class="text-xs font-bold muted uppercase tracking-wide">Total Nilai</div>
+      <div class="to-total ${sc.pass ? 'ink-good' : 'ink-amber'}">${sc.total}<span class="text-lg muted font-bold"> / ${sc.max}</span></div>
+      <div class="flex flex-wrap justify-center gap-1.5 mt-2">${ps ? `${deltaTag(dPrev, ' poin')}<span class="text-xs muted self-center">dibanding TO sebelumnya</span>` : '<span class="dtag same">Try Out pertama</span>'}${record ? '<span class="dtag up">🏆 Rekor baru</span>' : ''}</div>
+      <div class="text-sm muted mt-1">${r.correct}/${r.total} benar · akurasi ${pct(r.correct, r.total)}% · ${fmtClock(r.secs)}</div></div>
+    <div class="grid grid-cols-3 gap-2">${sc.subs.map(x => `<div class="cmp text-center flex flex-col items-center ${x.has && x.pass ? 'subcard pass !p-2' : ''}">${typeTag(x.t)}<div class="text-xl font-extrabold mt-1">${x.has ? x.score : '—'}</div><div class="text-[.68rem] font-bold ${x.has ? (x.pass ? 'ink-good' : '') : 'muted'}" style="${x.has && !x.pass ? 'color:var(--warn)' : ''}">${x.has ? (x.pass ? 'Lolos PG ✓' : `Kurang ${x.pg - x.score}`) : 'Tidak diujikan'}</div></div>`).join('')}</div>
+    <div><div class="flex justify-between text-xs font-bold"><span>Menuju target ${tgt}</span><span>${sc.total >= tgt ? '<span class="ink-good">Target tercapai ✓</span>' : `kurang ${tgt - sc.total}`}</span></div><div class="bar mt-1.5 ${sc.total >= tgt ? 'gbar met' : ''}"><span style="width:${Math.min(100, pct(sc.total, tgt))}%"></span></div></div>
+    <div class="flex flex-col sm:flex-row gap-2">${wrongN ? `<button class="btn flex-1" data-act="toRetryWrong">${ic('target', 16)} Latih ${wrongN} soal salah</button>` : ''}<button class="btn btn-primary flex-1" data-act="closeModal">${ic('chart', 16)} Lihat rincian & progres</button></div>
+  </div>`);
+}
+function toTrendChart(r) {
+  const { H, idx } = toContext(r), from = Math.max(0, idx - 11), list = H.slice(from, idx + 1), scs = list.map(toScore);
+  const pg = S.skd.pg, tg = S.skd.target;
+  mkChart('toTrend', { type: 'line', data: { labels: list.map((h, i) => `TO ${from + i + 1}`), datasets: [
+    { label: 'Total', data: scs.map(x => x.total), borderColor: '#F59E0B', backgroundColor: 'rgba(245,158,11,.15)', fill: true, tension: .3, borderWidth: 3, pointRadius: list.map((_, i) => i === list.length - 1 ? 7 : 4), pointBackgroundColor: list.map((_, i) => i === list.length - 1 ? '#B45309' : '#F59E0B') },
+    { label: `Target (${tg.total})`, data: list.map(() => tg.total), borderColor: '#F43F5E', borderDash: [6, 5], pointRadius: 0, borderWidth: 2 },
+    { label: `Passing grade (${pg.total})`, data: list.map(() => pg.total), borderColor: '#10B981', borderDash: [2, 4], pointRadius: 0, borderWidth: 2 },
+    ...[['TWK', '#D97706'], ['TIU', '#0284C7'], ['TKP', '#7C3AED']].map(([t, c]) => ({ label: t, data: scs.map(x => x.subs.find(y => y.t === t)?.score ?? null), borderColor: c, backgroundColor: c, borderWidth: 1.5, pointRadius: 2, tension: .3, hidden: true }))] },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: it => { const h = list[it[0].dataIndex]; return `${it[0].label} · ${fmtDate(h.date)}`; } } } }, scales: { y: { beginAtZero: false, suggestedMin: 0, grid: { color: cssv('--line2') } }, x: { grid: { display: false } } } } });
 }
 function offerTryout(key, ready, found) {
   if (S.tryout || $('#modalWrap').classList.contains('show')) return;
@@ -2027,6 +2118,7 @@ const TO_ACT = {
   toShowResult: el => { UI.toResult = el.dataset.id; UI.toRev = 'Semua'; render(); window.scrollTo({ top: 0 }); },
   toNew: () => { UI.toResult = null; render(); },
   toRev: el => { UI.toRev = el.dataset.v; render(); },
+  toRevGo: el => { UI.toRev = el.dataset.v; render(); setTimeout(() => $('#toReview')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); },
   toRetryWrong: () => { const r = S.tryoutHistory.find(h => h.id === UI.toResult); if (!r) return; startPractice(r.items.filter(i => !i.ok).map(i => findQ(i.qid)).filter(Boolean), 'Ulang Try Out'); },
   toWrongCards: () => { const r = S.tryoutHistory.find(h => h.id === UI.toResult); if (!r) return; const w = r.items.filter(i => !i.ok).map(i => findQ(i.qid)).filter(q => q && !q.flashcardId); w.forEach(q => questionToCard(q, true)); toast(`${w.length} soal dijadikan flashcard.`, 'good'); renderNav(); },
   moreMenu: () => { const m = $('#hdrTools'), open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#moreBtn').setAttribute('aria-expanded', String(open)); }
